@@ -1,0 +1,38 @@
+# Versionsverlauf
+
+Die Einträge beschreiben die Änderungen zwischen den Paketen. Die Daten bei lokalen Versionen beziehen sich auf das Repository. Den Veröffentlichungsstand zeigt die [Versionsübersicht bei Mozilla](https://addons.mozilla.org/de/firefox/addon/payback-coupon-activation/versions/).
+
+## 2.4.0 – 21.12.2026 · Lokal
+
+- Das neue blaue P kennzeichnet die Erweiterung in der Symbolleiste, im Popup und auf der Couponseite.
+- Das Popup zeigt vor dem Start den Anteil aktiver Coupons und während des Laufs die bestätigten Aktivierungen. Die wichtigsten Schaltflächen stehen unten.
+- Das Firefox-Symbol zählt die offenen automatischen Aktivierungen herunter und zeigt zum Abschluss ein grünes Häkchen.
+- Die Fortschrittsanzeige auf der Seite lässt sich verkleinern. Du kannst den Lauf dort direkt stoppen.
+- Das Popup unterscheidet fehlgeschlagene Klicks von ausstehenden Bestätigungen. Eigene Hinweise erklären, wenn die Anmeldung fehlt oder keine Coupons erkennbar sind.
+- Die Einstellungen erreichst du über das Zahnrad. Tastaturbedienung, Kontrast, schmale Ansichten und reduzierte Bewegung wurden verbessert.
+- Die Zusammenfassung des letzten Laufs entfällt. Die Erweiterung speichert keine neuen Laufergebnisse und liest frühere Zusammenfassungen nicht mehr aus.
+
+## 2.3.0 – 21.12.2026 · Lokal
+
+- Teilnahme-Coupons, das Öffnen der Code-Eingabe und automatisches Neuladen lassen sich einzeln ein- und ausschalten.
+- Nicht bestätigte Coupons lassen sich im selben Tab gezielt erneut aktivieren, solange der ursprüngliche Button auf derselben Karte erkennbar bleibt.
+- Das Popup zeigt eine geschätzte Restzeit. Fortschrittsmeldungen ersetzen viele regelmäßige Statusabfragen.
+- Die neue Berechtigung `storage` speicherte Einstellungen und die letzte Zusammenfassung lokal. Ab 2.4.0 speichert die Erweiterung damit nur noch Einstellungen.
+- Die Inhaltsskripte sind in sechs Module aufgeteilt. Die Anzeige auf der Webseite verwendet ihre vorhandenen Elemente bei Aktualisierungen weiter.
+
+## 2.2.0 – 21.12.2026 · Lokal
+
+- Die Aktivierung ist auf erkennbare Coupon-Karten auf der PAYBACK-Couponseite beschränkt.
+- Ein verschwundener oder deaktivierter Button und eine geänderte Beschriftung allein zählen nicht mehr als Erfolg. Eine sichtbare Bestätigung auf derselben Karte ist erforderlich.
+- Bei unklaren Zählern sucht die Erweiterung auch weiter unten auf der Seite nach nachgeladenen Coupons.
+- Bei ausstehender Code-Eingabe bleibt die Seite geöffnet. Eine leere Ansicht wird nicht mehr als erfolgreiche Aktivierung gemeldet.
+- Das Vier-Minuten-Limit gilt auch innerhalb einer laufenden Gruppe von Klicks.
+
+## 2.1.4 – 06.10.2026 · Mozilla Add-ons
+
+- Die Erweiterung erkennt „Zur Code-Eingabe“, öffnet das Feld einmal pro Coupon und Seitenaufruf und zählt diese Coupons separat.
+- Nach erfolgreichem Abschluss aktualisiert ein verzögertes Neuladen ohne Cache die PAYBACK-Zähler. Bei Abbruch oder Fehlern bleibt die Seite geöffnet.
+
+## 2.1.3 – 22.09.2026 · Mozilla Add-ons
+
+Frühester Stand in der geprüften öffentlichen Versionsliste. Die Erweiterung verarbeitet bis zu fünf Coupons gleichzeitig, erkennt „Jetzt teilnehmen“ und zeigt den Fortschritt im Popup und auf der Seite an. Ein Lauf lässt sich stoppen und hat ein Zeitlimit von vier Minuten.

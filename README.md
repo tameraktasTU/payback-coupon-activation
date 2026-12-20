@@ -4,22 +4,22 @@
 
 # PAYBACK Coupon Activation
 
-**PAYBACK-Coupons gesammelt aktivieren – mit einem Klick und übersichtlichem Live-Fortschritt.**
+Aktiviere offene PAYBACK-Coupons mit einem Klick in Firefox. Die Erweiterung nutzt deine bestehende Anmeldung auf payback.de. Du kannst den Fortschritt im Popup oder direkt auf der Seite verfolgen und jederzeit stoppen.
 
-Diese Firefox-Erweiterung erkennt offene Coupons auf der PAYBACK-Couponseite und aktiviert sie automatisch in kleinen Batches. Sie nutzt deine bestehende Anmeldung im Browser und zeigt dir während des Laufs, wie viele Coupons bereits aktiviert sind, noch offen sind oder nicht bestätigt werden konnten.
+**[Für Firefox installieren](https://addons.mozilla.org/de/firefox/addon/payback-coupon-activation/)** · [Couponseite öffnen](https://www.payback.de/coupons) · [Änderungen je Version](CHANGELOG.md)
 
-**[Für Firefox installieren](https://addons.mozilla.org/de/firefox/addon/payback-coupon-activation/)** · [PAYBACK-Couponseite öffnen](https://www.payback.de/coupons)
+## So funktioniert die Aktivierung
 
-## Funktionen
+![Links sind 60 von 105 Coupons offen. Rechts sind 35 der 60 Aktivierungen bestätigt und 25 noch offen.](docs/screenshots/aktivierung.png)
 
-- **Gesammelt aktivieren:** Verarbeitet bis zu fünf Coupons gleichzeitig mit kurzem Abstand zwischen den Klicks und prüft das Ergebnis für jeden Coupon einzeln. Nur ein sichtbarer Aktiviert-Status am Button oder ein neu erschienener Aktiviert-Hinweis auf derselben Karte zählt als Bestätigung.
-- **Nachgeladene Coupons finden:** Wenn eindeutige Seitenzähler fehlen, scrollt die Erweiterung bis zum stabilen Seitenende, um weitere Coupon-Karten zu erfassen. Auch gleichartige Coupons werden einzeln gezählt.
-- **Fortschritt live verfolgen:** Vor dem Start zeigt der Balken den Anteil der bereits aktivierten Coupons. Während des Laufs zeigt er, wie viele Aktivierungen im aktuellen Lauf bestätigt wurden. Nach den ersten verarbeiteten Coupons schätzt die Erweiterung die Restzeit.
-- **Fortschritt am Symbol:** Während der ersten Suche erscheint „…“. Danach zeigt das Firefox-Symbol die Zahl der noch offenen automatischen Aktivierungen. Ein grünes Häkchen bestätigt den Abschluss der Automatik. Coupons mit manueller Code-Eingabe zählen separat.
-- **Teilnahme-Coupons erkennen:** Unterstützt neben „Jetzt aktivieren“ und „Aktivieren“ auch „Jetzt teilnehmen“ und „Teilnehmen“, sofern diese im Coupon-Kontext stehen.
-- **Coupons mit Code berücksichtigen:** Öffnet „Zur Code-Eingabe“ standardmäßig einmal pro Coupon und Seitenaufruf. Die Eingabe des Codes bleibt manuell; das Öffnen zählt nicht als erfolgreiche Aktivierung.
-- **Automatisch abschließen:** Beendet den Lauf, sobald keine offenen Aktivierungen mehr erkannt werden. Ein Lauf lässt sich über „Stoppen“ abbrechen und hat eine Zeitgrenze von vier Minuten.
-- **Seitenzähler aktualisieren:** Lädt die Seite standardmäßig 1,5 Sekunden nach einem fehlerfreien Abschluss automatisch ohne Cache neu. Bei manueller Code-Eingabe, Abbruch, Fehlern oder ohne erkannte Coupons erfolgt kein automatisches Neuladen.
+*Firefox-Screenshots der Version 2.4.0 mit Beispieldaten im hellen und dunklen Design.*
+
+Vor dem Start zeigt der Balken, wie viele Coupons bereits aktiv sind. Nach dem Start bezieht er sich auf die **Bestätigungen im aktuellen Lauf**. Die Restzeit ist eine Schätzung.
+
+- **Erkennung.** Die Erweiterung prüft die Coupon-Karten und scrollt bei fehlenden eindeutigen Zählern bis zum stabilen Seitenende. Gleichartige Coupons zählt sie einzeln.
+- **Aktivierung.** Bis zu fünf Coupons werden gleichzeitig verarbeitet. Als Bestätigung zählt ein sichtbarer Aktiviert-Status am Button oder ein neuer Aktiviert-Hinweis auf derselben Karte.
+- **Firefox-Symbol.** Während der ersten Suche erscheint „…“, danach die Zahl der noch offenen automatischen Aktivierungen. Ein grünes Häkchen zeigt den Abschluss der Automatik an. Manuelle Code-Eingaben zählen separat.
+- **Abschluss.** Die Prüfung hat ein Zeitlimit von vier Minuten. Bei Abbruch, Fehlern oder fehlenden Coupons lädt die Erweiterung die Seite nicht automatisch neu.
 
 ## Installation
 
@@ -36,7 +36,7 @@ Die Mindestversionen des Quellstands in diesem Repository sind **Firefox 140** a
 2. Öffne in Firefox auf dem Desktop `about:debugging#/runtime/this-firefox`.
 3. Wähle **„Temporäres Add-on laden…“** und öffne die Datei `manifest.json` im Projektordner.
 
-Die temporäre Installation gilt bis zum nächsten Firefox-Neustart. Für eine dauerhafte Installation verwende die Version von Mozilla Add-ons. Die Datei mit der Endung `-unsigned.xpi` im Ordner `dist/` ist ein unsigniertes Paket.
+Die temporäre Installation gilt bis zum nächsten Firefox-Neustart. Für eine dauerhafte Installation verwende die Version von Mozilla Add-ons. Die Pakete mit der Endung `-unsigned.xpi` im Ordner `dist/` sind unsigniert.
 
 ## Verwendung
 
@@ -44,7 +44,6 @@ Die temporäre Installation gilt bis zum nächsten Firefox-Neustart. Für eine d
 2. Lass den PAYBACK-Tab geöffnet und klicke auf das Symbol der Erweiterung.
 3. Klicke auf die blaue Schaltfläche, etwa **„16 Coupons aktivieren“**. Wenn noch keine Coupons sichtbar sind, wähle **„Coupons suchen“**.
 4. Verfolge den Fortschritt im Popup oder direkt auf der Seite. Mit **„−“** und **„+“** verkleinerst oder vergrößerst du die Anzeige auf der Seite. Du kannst den Vorgang in beiden Ansichten stoppen.
-
 
 Über **„PAYBACK-Couponseite öffnen“** im Popup kannst du die Coupon-Übersicht direkt in einem neuen Tab öffnen.
 
@@ -54,21 +53,25 @@ Ein Lauf startet nur durch deinen Klick. Auch nach dem automatischen Neuladen be
 
 Öffne die Einstellungen über das Zahnrad oben rechts. Mit dem Zurück-Pfeil oder der Escape-Taste kommst du zur Übersicht zurück. Alle drei Optionen sind standardmäßig eingeschaltet. Änderungen gelten ab dem nächsten Start.
 
-- **Teilnahme-Coupons** schließt Coupons mit „Jetzt teilnehmen“ oder „Teilnehmen“ ein. Bei ausgeschalteter Option überspringt die Erweiterung diese Coupons und zählt nur die erkannten automatischen Aktivierungen. Die Anzeige kann dann von den PAYBACK-Zählern abweichen.
-- **Code-Eingaben öffnen** öffnet die Eingabe einmal pro Coupon. Bei ausgeschalteter Option bleibt der Hinweis auf die manuelle Eingabe sichtbar.
-- **Nach Erfolg automatisch neu laden** aktualisiert die PAYBACK-Zähler nach 1,5 Sekunden. Bei ausgeschalteten Teilnahme-Coupons oder manueller Code-Eingabe bleibt die Seite geöffnet.
+- **Teilnahme-Coupons** schließt „Jetzt teilnehmen“ und „Teilnehmen“ ein. Wenn du diese Option ausschaltest, überspringt die Erweiterung solche Coupons. Die Zahl der offenen Aktivierungen kann dann vom PAYBACK-Zähler abweichen.
+- **Code-Eingaben öffnen** öffnet „Zur Code-Eingabe“ einmal pro Coupon und Seitenaufruf. Auch bei ausgeschalteter Option siehst du, ob noch ein Code erforderlich ist.
+- **Automatisch neu laden** aktualisiert die PAYBACK-Zähler 1,5 Sekunden nach erfolgreichem Abschluss ohne Cache. Bei ausgeschalteten Teilnahme-Coupons oder ausstehender Code-Eingabe bleibt die Seite geöffnet.
 
-### Fehlgeschlagene Aktivierungen
+![Links die Einstellungen mit deaktiviertem Neuladen. Rechts sind alle automatischen Aktivierungen bestätigt und zwei Codes noch offen.](docs/screenshots/einstellungen.png)
+
+### Nicht bestätigte Coupons
 
 Klappe den Hinweis unter der Fortschrittsanzeige auf, um die betroffenen Coupons zu sehen. Die Erweiterung unterscheidet zwischen einem fehlgeschlagenen Klick und einer fehlenden Bestätigung nach einem Klick.
 
 Mit **„1 Coupon erneut aktivieren“** oder der entsprechenden Anzahl wiederholst du nur die betroffenen Aktivierungen. Die Erweiterung klickt ausschließlich auf noch eindeutig erkennbare Buttons derselben Karten. Frühere Erfolge bleiben erhalten. Für eine vollständige Suche wähle **„Alle erneut prüfen“**.
 
+![Ein Coupon ist unbestätigt. Nach dem gezielten Wiederholen sind alle 60 Aktivierungen bestätigt.](docs/screenshots/wiederholen.png)
+
 Die Fehlerliste bleibt nur im aktuellen Tab bis zum nächsten vollständigen Lauf oder Neuladen verfügbar.
 
 ### Coupons mit Code-Eingabe
 
-Bei Coupons mit **„Zur Code-Eingabe“** öffnet die Erweiterung die Eingabe bei eingeschalteter Option einmal. Du musst den benötigten Code selbst eingeben. Diese Coupons werden vom automatischen Aktivierungsziel abgezogen und im Abschlussstatus separat genannt. Bis zum Neuladen wird dieselbe Code-Eingabe auch bei einem erneuten Lauf nicht nochmals geöffnet.
+Den Code gibst du selbst ein. Das Öffnen des Eingabefelds zählt nicht als Aktivierung. Deshalb kann der Fortschrittsbalken **100 %** anzeigen, während noch die Meldung **„Code-Eingabe offen“** erscheint. Auch bei einem erneuten Lauf öffnet die Erweiterung dasselbe Feld erst nach einem Neuladen wieder.
 
 ## Datenschutz und Berechtigungen
 
@@ -114,6 +117,8 @@ Die Erweiterung verwendet **JavaScript, HTML und CSS** mit **WebExtension Manife
 
 ```text
 .
+├── CHANGELOG.md        # Änderungen je Version
+├── docs/screenshots/   # Firefox-Ansichten mit Beispieldaten
 ├── manifest.json       # Metadaten, Berechtigungen und Skriptregistrierung
 ├── content/
 │   ├── detection.js    # Karten, Buttons und Erkennungsmerkmale

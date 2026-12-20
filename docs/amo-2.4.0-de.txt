@@ -1,0 +1,9 @@
+Neu seit Version 2.1.4
+
+• Das neue blaue P zeigt in der Firefox-Symbolleiste, wie viele automatische Aktivierungen noch offen sind. Ein grünes Häkchen zeigt den Abschluss an.
+• Im Popup siehst du die bestätigten Aktivierungen und die geschätzte Restzeit. Die Anzeige auf der Seite lässt sich verkleinern. Dort kannst du den Lauf auch stoppen.
+• Die Erweiterung prüft jede Aktivierung auf der zugehörigen Coupon-Karte und erkennt nachgeladene Coupons zuverlässiger. Nicht bestätigte Coupons kannst du gezielt erneut aktivieren.
+• Über das Zahnrad legst du fest, ob die Erweiterung Teilnahme-Coupons berücksichtigt, Code-Eingaben öffnet und die Seite nach Erfolg neu lädt.
+• Wenn noch ein Code fehlt, bleibt die Seite geöffnet. Den Code gibst du selbst ein.
+
+Die neue Speicherberechtigung dient ausschließlich dazu, deine Einstellungen lokal in Firefox zu speichern.
