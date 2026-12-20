@@ -11,7 +11,7 @@ const BADGE_COLORS = {
 browser.runtime.onMessage.addListener(async (message, sender) => {
   if (message?.type === "PAYBACK_FORCE_RELOAD") {
     const tabId = sender.tab?.id;
-    const isPaybackUrl = (url) => /^https:\/\/(?:www\.)?payback\.de\//i.test(url || "");
+    const isPaybackUrl = (url) => /^https:\/\/(?:www\.)?payback\.de\/coupons(?:[/?#]|$)/i.test(url || "");
     if (!Number.isInteger(tabId) || (sender.frameId != null && sender.frameId !== 0) ||
         !isPaybackUrl(sender.url || sender.tab?.url)) {
       return { reloaded: false, error: "Keine PAYBACK-Seite als Absender erkannt." };

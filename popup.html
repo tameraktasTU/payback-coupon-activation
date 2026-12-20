@@ -17,7 +17,7 @@
     </header>
 
     <section id="unsupported" class="notice hidden">
-      <strong>PAYBACK ist nicht geöffnet.</strong>
+      <strong>Die PAYBACK-Couponseite ist nicht geöffnet.</strong>
       <span>Öffne die PAYBACK-Couponseite in diesem Tab und starte das Add-on erneut.</span>
     </section>
 
@@ -58,10 +58,11 @@
           </div>
         </div>
       </div>
-      <p class="reload-info">
-        <span aria-hidden="true">ℹ</span>
-        <span>Nach erfolgreichem Abschluss wird die Seite nach 1,5 Sekunden automatisch neu geladen.</span>
-      </p>
+      <p id="runHint" class="reload-info hidden"></p>
+      <details id="failedDetails" class="hidden">
+        <summary>Nicht bestätigte Coupons</summary>
+        <ul id="failedList"></ul>
+      </details>
     </section>
 
     <section class="stats" aria-label="Coupon-Status">
@@ -72,9 +73,25 @@
     </section>
 
     <div class="actions">
-      <button id="startButton" class="primary">Coupons aktivieren</button>
+      <button id="startButton" disabled class="primary">Coupons aktivieren</button>
+      <button id="retryButton" class="secondary hidden">Nur Fehler prüfen</button>
       <button id="cancelButton" class="secondary hidden">Stoppen</button>
     </div>
+
+    <details class="preferences">
+      <summary>Einstellungen</summary>
+      <fieldset id="settings" disabled>
+        <label><input id="participation" type="checkbox" checked> „Jetzt teilnehmen“ einschließen</label>
+        <label><input id="openCodes" type="checkbox" checked> Code-Eingaben öffnen</label>
+        <label><input id="autoReload" type="checkbox" checked> Nach Erfolg automatisch neu laden</label>
+        <small>Nach 1,5 Sekunden, sofern keine Code-Eingabe offen ist und Teilnahme-Angebote eingeschlossen sind.</small>
+      </fieldset>
+    </details>
+    <p id="storageNotice" class="notice hidden" role="alert"></p>
+    <section id="lastRun" class="previous hidden">
+      <div><strong>Letzter Lauf</strong><span id="lastTime"></span></div>
+      <p id="lastResult"></p>
+    </section>
 
     <button id="couponPageButton" class="link-button" type="button" title="PAYBACK-Couponseite in einem neuen Tab öffnen">
       <span>Zur PAYBACK-Couponseite</span>

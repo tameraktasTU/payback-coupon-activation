@@ -174,3 +174,21 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @media (prefers-reduced-motion: reduce) {
   .spinner, .status-card.is-running .progress-bar::after { animation: none; }
 }
+
+.preferences, .previous, #failedDetails { margin-top: 10px; font-size: 12px; }
+.preferences, .previous {
+  padding: 10px 12px;
+  border: 1px solid rgba(128, 140, 160, .28);
+  border-radius: 11px;
+}
+summary { cursor: pointer; font-weight: 650; }
+fieldset { padding: 0; border: 0; margin: 8px 0 0; }
+fieldset label { display: flex; align-items: center; gap: 7px; padding: 5px 0; cursor: pointer; }
+fieldset input { accent-color: #1456d9; margin: 0; }
+fieldset small { display: block; margin: 4px 0 0 20px; line-height: 1.4; }
+.previous div { display: flex; justify-content: space-between; }
+.previous p { margin: 4px 0 0; line-height: 1.45; }
+#lastTime, .previous p, fieldset small { opacity: .8; font-size: 11px; }
+#failedList { padding-left: 18px; max-height: 85px; overflow: auto; overflow-wrap: anywhere; }
+#storageNotice { margin-top: 8px; }
+@media (max-width: 369px) { body { width: 100%; } }

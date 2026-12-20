@@ -12,13 +12,13 @@ Diese Firefox-Erweiterung erkennt offene Coupons auf der PAYBACK-Couponseite und
 
 ## Funktionen
 
-- **Gesammelt aktivieren:** Verarbeitet bis zu fünf Coupons gleichzeitig mit kurzem Abstand zwischen den Klicks und prüft das Ergebnis für jeden Coupon einzeln.
-- **Nachgeladene Coupons finden:** Scrollt automatisch durch die Seite, um weitere Coupon-Karten zu erfassen. Auch gleichartige Coupons werden als getrennte Angebote behandelt.
-- **Fortschritt live verfolgen:** Zeigt einen Fortschrittsbalken sowie Zähler für aktivierte, offene und neu aktivierte Coupons und Fehler. Während des Laufs sind außerdem verarbeitete, erfolgreiche und nicht bestätigte Aktivierungen sichtbar.
+- **Gesammelt aktivieren:** Verarbeitet bis zu fünf Coupons gleichzeitig mit kurzem Abstand zwischen den Klicks und prüft das Ergebnis für jeden Coupon einzeln. Nur ein sichtbarer Aktiviert-Status am Button oder ein neu erschienener Aktiviert-Hinweis auf derselben Karte zählt als Bestätigung.
+- **Nachgeladene Coupons finden:** Wenn eindeutige Seitenzähler fehlen, scrollt die Erweiterung bis zum stabilen Seitenende, um weitere Coupon-Karten zu erfassen. Auch gleichartige Coupons werden als getrennte Angebote behandelt.
+- **Fortschritt live verfolgen:** Zeigt einen Fortschrittsbalken sowie Zähler für aktivierte, offene und neu aktivierte Coupons und Fehler. Während des Laufs sind außerdem verarbeitete, erfolgreiche und nicht bestätigte Aktivierungen sichtbar. Nach den ersten verarbeiteten Coupons schätzt die Erweiterung die Restzeit anhand des bisherigen Tempos.
 - **Teilnahme-Angebote erkennen:** Unterstützt neben „Jetzt aktivieren“ und „Aktivieren“ auch „Jetzt teilnehmen“ und „Teilnehmen“, sofern diese im Coupon-Kontext stehen.
-- **Code-Angebote berücksichtigen:** Öffnet „Zur Code-Eingabe“ einmal pro Angebot und Seitenaufruf. Die Eingabe des Codes bleibt manuell; das Öffnen zählt nicht als erfolgreiche Aktivierung.
+- **Code-Angebote berücksichtigen:** Öffnet „Zur Code-Eingabe“ standardmäßig einmal pro Angebot und Seitenaufruf. Die Eingabe des Codes bleibt manuell; das Öffnen zählt nicht als erfolgreiche Aktivierung.
 - **Automatisch abschließen:** Beendet den Lauf, sobald keine offenen Aktivierungen mehr erkannt werden. Ein Lauf lässt sich über „Stoppen“ abbrechen und hat eine Zeitgrenze von vier Minuten.
-- **Seitenzähler aktualisieren:** Lädt die Seite 1,5 Sekunden nach einem fehlerfreien Abschluss automatisch ohne Cache neu. Bei Abbruch, Fehlern oder ohne erkannte Angebote erfolgt kein automatisches Neuladen.
+- **Seitenzähler aktualisieren:** Lädt die Seite standardmäßig 1,5 Sekunden nach einem fehlerfreien Abschluss automatisch ohne Cache neu. Bei manueller Code-Eingabe, Abbruch, Fehlern oder ohne erkannte Angebote erfolgt kein automatisches Neuladen.
 
 ## Installation
 
@@ -43,26 +43,43 @@ Die temporäre Installation gilt bis zum nächsten Firefox-Neustart. Für eine d
 2. Lass den PAYBACK-Tab geöffnet und klicke auf das Symbol der Erweiterung.
 3. Klicke auf **„Coupons aktivieren“**. Die Erweiterung durchsucht die Seite und startet die Aktivierung.
 4. Verfolge den Fortschritt im Popup. Mit **„Stoppen“** kannst du den laufenden Vorgang abbrechen.
-5. Nach einem fehlerfreien Abschluss wird die Seite automatisch neu geladen, damit auch PAYBACKs eigene Zähler aktualisiert werden.
+5. Nach dem Lauf zeigt **„Letzter Lauf“** das gespeicherte Ergebnis auch nach einem Neuladen an.
 
 Über **„Zur PAYBACK-Couponseite“** im Popup kannst du die Coupon-Übersicht direkt in einem neuen Tab öffnen.
 
 Ein Lauf startet nur durch deinen Klick. Auch nach dem automatischen Neuladen beginnt keine neue Aktivierung von selbst. Mit **„Erneut prüfen“** kannst du einen weiteren Lauf anstoßen.
 
+### Einstellungen
+
+Alle drei Optionen sind standardmäßig eingeschaltet. Änderungen gelten ab dem nächsten Start.
+
+- **„Jetzt teilnehmen“ einschließen** berücksichtigt auch Teilnahme-Angebote. Bei ausgeschalteter Option überspringt die Erweiterung diese Angebote und zählt nur die erkannten automatischen Aktivierungen. Die Anzeige kann dann von den PAYBACK-Zählern abweichen.
+- **Code-Eingaben öffnen** öffnet die Eingabe einmal pro Angebot. Bei ausgeschalteter Option bleibt der Hinweis auf die manuelle Eingabe sichtbar.
+- **Nach Erfolg automatisch neu laden** aktualisiert die PAYBACK-Zähler nach 1,5 Sekunden. Bei ausgeschalteten Teilnahme-Angeboten oder manueller Code-Eingabe bleibt die Seite geöffnet.
+
+### Fehlgeschlagene Aktivierungen
+
+Unter **„Nicht bestätigte Coupons“** siehst du kurze Auszüge aus den betroffenen Karten. **„Nur Fehler prüfen“** versucht die Aktivierung erneut, wenn derselbe Button auf derselben Karte noch eindeutig erkennbar ist. Frühere Erfolge bleiben im Ergebnis enthalten. Neue Angebote werden dabei übersprungen. Für eine vollständige Suche wähle **„Erneut prüfen“**.
+
+Die Fehlerliste bleibt nur im aktuellen Tab bis zum nächsten vollständigen Lauf oder Neuladen verfügbar.
+
 ### Angebote mit Code-Eingabe
 
-Bei Angeboten mit **„Zur Code-Eingabe“** öffnet die Erweiterung die Eingabe einmal. Du musst den benötigten Code selbst eingeben. Diese Angebote werden vom automatischen Aktivierungsziel abgezogen und im Abschlussstatus separat genannt. Bis zum Neuladen wird dieselbe Code-Eingabe auch bei einem erneuten Lauf nicht nochmals geöffnet.
+Bei Angeboten mit **„Zur Code-Eingabe“** öffnet die Erweiterung die Eingabe bei eingeschalteter Option einmal. Du musst den benötigten Code selbst eingeben. Diese Angebote werden vom automatischen Aktivierungsziel abgezogen und im Abschlussstatus separat genannt. Bis zum Neuladen wird dieselbe Code-Eingabe auch bei einem erneuten Lauf nicht nochmals geöffnet.
 
 ## Datenschutz und Berechtigungen
 
 Die Erweiterung arbeitet innerhalb der PAYBACK-Webseite und nutzt deine bestehende Browser-Sitzung. Sie liest oder speichert keine Zugangsdaten, enthält kein Tracking und sendet keine persönlichen Daten an externe Dienste. Die Aktivierung selbst erfolgt über die PAYBACK-Webseite.
+
+Firefox speichert die Einstellungen und eine einzige Zusammenfassung lokal im Browserprofil. Sie enthält Zeitpunkt, Status und Zähler des letzten Laufs, keine Coupon-Texte, Codes oder Kontokennungen. Die Zusammenfassung ist profilweit und kann daher auch von einem anderen PAYBACK-Tab stammen. Private Fenster zeigen und speichern keine Zusammenfassung.
 
 Die Berechtigungen sind in [`manifest.json`](manifest.json) festgelegt:
 
 | Berechtigung | Zweck |
 | --- | --- |
 | Zugriff auf `https://www.payback.de/*` und `https://payback.de/*` | Coupon-Karten und Status auf PAYBACK lesen sowie die Aktivierungsbuttons betätigen. |
-| `scripting` | Das Inhaltsskript bei Bedarf in den geöffneten PAYBACK-Tab laden, wenn es dort noch nicht erreichbar ist. |
+| `scripting` | Die Inhaltsskripte bei Bedarf im geöffneten PAYBACK-Tab nachladen. |
+| `storage` | Einstellungen und die letzte Zusammenfassung lokal in Firefox speichern. |
 
 Das Manifest deklariert ausdrücklich, dass keine Datenerhebung erforderlich ist (`data_collection_permissions.required: ["none"]`).
 
@@ -70,11 +87,15 @@ Das Manifest deklariert ausdrücklich, dass keine Datenerhebung erforderlich ist
 
 ### Warum ändern sich PAYBACKs Zähler während des Laufs nicht?
 
-PAYBACK aktualisiert seine Zähler teilweise erst nach einem Neuladen. Die Erweiterung verwendet deshalb die beim Start erkannten Werte als Ausgangsbasis und berechnet ihren Fortschritt selbst. Nach einem fehlerfreien Abschluss aktualisiert das automatische Neuladen die Webseite.
+PAYBACK aktualisiert seine Zähler teilweise erst nach einem Neuladen. Die Erweiterung verwendet deshalb die beim Start erkannten Werte als Ausgangsbasis und berechnet ihren Fortschritt selbst. Bei **„Code-Eingabe offen“** bleibt die Seite geöffnet. Lade sie erst nach der Eingabe selbst neu, um die Zähler zu aktualisieren.
 
-### Das Popup meldet „PAYBACK ist nicht geöffnet“.
+### Das Popup meldet „Die PAYBACK-Couponseite ist nicht geöffnet“.
 
 Wechsle zur PAYBACK-Couponseite und öffne das Popup dort erneut. Die Erweiterung bezieht sich auf den aktuell ausgewählten Tab.
+
+### Das Popup meldet „Keine Coupons erkannt“.
+
+Prüfe, ob du angemeldet bist und die Übersicht vollständig geladen ist. Auch eine leere Übersicht kann diese Meldung auslösen. Ohne erkennbare Coupons kann die Erweiterung nicht bestätigen, dass alle aktiviert sind.
 
 ### Eine Aktivierung wurde nicht bestätigt oder die Verbindung ist fehlgeschlagen.
 
@@ -91,7 +112,13 @@ Die Erweiterung verwendet **JavaScript, HTML und CSS** mit **WebExtension Manife
 ```text
 .
 ├── manifest.json       # Metadaten, Berechtigungen und Skriptregistrierung
-├── content.js          # Coupon-Erkennung, Aktivierung und Fortschrittsanzeige
+├── content/
+│   ├── detection.js    # Karten, Buttons und Erkennungsmerkmale
+│   ├── counters.js     # PAYBACK-Seitenzähler
+│   ├── verification.js # Aktivierungsbestätigung
+│   ├── activation.js   # Verarbeitung in kleinen Gruppen
+│   ├── overlay.js      # Fortschrittsanzeige auf der Seite
+│   └── controller.js   # Ablauf, Nachrichten und Wiederholungen
 ├── background.js       # Symbol-Badge und kontrolliertes Neuladen des Tabs
 ├── popup.html          # Oberfläche der Erweiterung
 ├── popup.css           # Gestaltung des Popups
@@ -109,7 +136,7 @@ Die Tests verwenden den integrierten Test-Runner von Node.js und benötigen kein
 node --test tests/background.test.cjs tests/content.test.cjs tests/popup.test.cjs
 ```
 
-Die Tests simulieren unter anderem unveränderte PAYBACK-Zähler, nachgeladene Coupons und Code-Angebote, fehlgeschlagene Aktivierungen, Abbrüche und das automatische Neuladen. Sie prüfen außerdem die Kommunikation zwischen Popup, Inhaltsskript und Hintergrundskript. Ein Test auf der echten PAYBACK-Webseite bleibt für Änderungen an der Coupon-Erkennung sinnvoll.
+Die Tests simulieren unter anderem unveränderte PAYBACK-Zähler, nachgeladene Coupons und Code-Angebote, fehlgeschlagene Aktivierungen, Abbrüche und das automatische Neuladen. Sie prüfen auch die Einstellungen, gezielte Wiederholungen, lokale Zusammenfassungen und die Kommunikation zwischen Popup, Inhaltsskript und Hintergrundskript. Ein Test auf der echten PAYBACK-Webseite bleibt für Änderungen an der Coupon-Erkennung sinnvoll.
 
 ### Fehler melden und beitragen
 

@@ -4,11 +4,12 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "..", "content.js"), "utf8");
+const source = require("../manifest.json").content_scripts[0].js
+  .map(file => fs.readFileSync(path.join(__dirname, "..", file), "utf8")).join("\n");
 
 // Minimal page fixture exercising the unmodified content script through its
 // public extension messages, including activation, scrolling and stale tabs.
-function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons", lazy, reloadError } = {}) {
+function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons", privateMode = false, lazy, reloadError } = {}) {
   let listener;
   let now = 0;
   const scrolls = [];
@@ -74,7 +75,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
   const document = {
     body, documentElement: root,
     contains: (el) => root.contains(el),
-    querySelectorAll: (selector) => root.querySelectorAll(selector),
+    querySelectorAll: (selector) => { fixture.scans++; return root.querySelectorAll(selector); },
     createElement: (tag) => tag === "a" ? new Anchor(tag) : new Element(tag)
   };
   const window = {
@@ -104,9 +105,13 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
     if (succeeds && !(text || aria || "").includes("Code")) button.onClick = () => { button.textContent = "Aktiviert"; };
     return button;
   }
+  const storage = {};
   const fixture = {
+    storage, scans: 0,
     card, clicks, scrolls, reloads, reloadTimers,
-    send: (type) => listener({ type }),
+    advance(ms) { now += ms; },
+    create: (tag) => new Element(tag),
+    send: (type, settings) => listener({ type, settings }),
     async flushReload() {
       const callbacks = [...reloadTimers.values()];
       reloadTimers.clear();
@@ -129,7 +134,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
       queueMicrotask(callback);
     },
     clearTimeout: (id) => reloadTimers.delete(id),
-    browser: { runtime: {
+    browser: { extension: { inIncognitoContext: privateMode }, storage: { local: { set: async patch => Object.assign(storage, patch) } }, runtime: {
       sendMessage: (message) => {
         if (message.type !== "PAYBACK_FORCE_RELOAD") return Promise.resolve();
         reloads.push(message);
@@ -173,6 +178,8 @@ for (const active of [0, 274]) {
     assert.equal(result.remaining, 0);
     assert.equal(result.activated, 0);
     assert.equal(result.pageActivatedTotal, active);
+    assert.equal(result.reloadPending, false);
+    assert.doesNotMatch(result.message, /Alle .*aktiviert/);
     assert.equal(result.codeEntryClicked, 1);
     assert.equal(fixture.clicks.length, 1);
     assert.equal(fixture.scrolls.length, 0);
@@ -189,6 +196,7 @@ test("a manual offer loaded during scrolling reduces the target exactly once", a
   assert.equal(result.activationTarget, 1);
   assert.equal(result.remaining, 0);
   assert.equal(fixture.scrolls.length, 1);
+  assert.equal(result.reloadPending, false);
   assert.equal(result.codeEntryClicked, 1);
   assert.equal(fixture.clicks.length, 2);
 });
@@ -398,4 +406,198 @@ test("a page without recognized coupons does not reload", async () => {
   await fixture.send("PAYBACK_START");
   await fixture.flushReload();
   assert.equal(fixture.reloads.length, 0);
+});
+
+for (const [label, change] of [
+  ["disabled", button => button.setAttribute("disabled", "")],
+  ["error label", button => { button.textContent = "Fehler"; }],
+  ["removed", button => button.remove()]
+]) {
+  test("no confirmation for " + label, async () => {
+    const fixture = page({ inactive: 1 });
+    const button = fixture.card("Aktivieren");
+    button.onClick = () => change(button);
+    const result = await fixture.send("PAYBACK_START");
+    assert.equal(result.phase, "error");
+    assert.equal(result.activated, 0);
+    assert.equal(result.failed, 1);
+    assert.equal(result.remaining, 1);
+    assert.equal(result.reloadPending, false);
+  });
+}
+
+test("a new badge replacing the button confirms the activation", async () => {
+  const fixture = page({ inactive: 1 });
+  const button = fixture.card("Aktivieren");
+  button.onClick = () => {
+    const badge = fixture.create("span");
+    badge.textContent = "Aktiviert";
+    button.parentElement.replaceChildren(badge);
+  };
+  assert.equal((await fixture.send("PAYBACK_START")).activated, 1);
+});
+
+test("a pre-existing badge cannot confirm a failed click", async () => {
+  const fixture = page({ inactive: 1 });
+  const button = fixture.card("Aktivieren", { succeeds: false });
+  button.parentElement.appendChild(fixture.create("span")).textContent = "Aktiviert";
+  assert.equal((await fixture.send("PAYBACK_START")).failed, 1);
+});
+
+test("no clicks outside the coupon page even for card-like elements", async () => {
+  const fixture = page({ inactive: 2, pathname: "/konto" });
+  fixture.card("Aktivieren");
+  fixture.card("Zur Code-Eingabe");
+  assert.equal((await fixture.send("PAYBACK_START")).phase, "error");
+  assert.equal(fixture.clicks.length, 0);
+});
+
+test("a page counter alone does not authorize an unrelated action", async () => {
+  const fixture = page({ inactive: 1 });
+  const unrelated = fixture.card("Aktivieren", { marker: false });
+  unrelated.parentElement.text = "Newsletter";
+  const coupon = fixture.card("Jetzt aktivieren");
+  await fixture.send("PAYBACK_START");
+  assert.deepEqual(fixture.clicks, [coupon]);
+});
+
+for (const counter of ["none", "tab"]) {
+  test("continues discovery with counter " + counter, async () => {
+    const fixture = page({ counter, active: 3, inactive: 1, lazy: p => p.card("Jetzt aktivieren") });
+    fixture.card("Aktivieren");
+    const result = await fixture.send("PAYBACK_START");
+    assert.ok(fixture.scrolls.length > 0);
+    assert.equal(result.activated, 2);
+    assert.equal(result.phase, "success");
+  });
+}
+
+test("empty overview stays inconclusive on repeat checks", async () => {
+  const fixture = page({ counter: "none" });
+  for (let i = 0; i < 2; i++) {
+    const result = await fixture.send("PAYBACK_START");
+    assert.equal(result.phase, "error");
+    assert.match(result.message, /Keine Coupons erkannt/);
+    assert.equal(result.reloadPending, false);
+  }
+});
+
+test("login prompt blocks activation", async () => {
+  const fixture = page({ inactive: 1 });
+  fixture.card("Aktivieren").parentElement.text = "Bitte melde dich an";
+  const result = await fixture.send("PAYBACK_START");
+  assert.equal(result.phase, "error");
+  assert.match(result.message, /melde dich/);
+  assert.equal(fixture.clicks.length, 0);
+});
+
+test("deadline stops subsequent clicks in the same batch", async () => {
+  const fixture = page({ inactive: 2 });
+  fixture.card("Aktivieren").onClick = () => fixture.advance(240000);
+  fixture.card("Aktivieren");
+  const result = await fixture.send("PAYBACK_START");
+  assert.equal(fixture.clicks.length, 1);
+  assert.equal(result.phase, "error");
+  assert.match(result.message, /4 Minuten/);
+  assert.equal(result.reloadPending, false);
+});
+
+test("a coupon list wrapper does not qualify as a card", async () => {
+  const fixture = page({ inactive: 1 });
+  const unrelated = fixture.card("Aktivieren", { marker: false });
+  unrelated.parentElement.text = "Newsletter";
+  unrelated.parentElement.parentElement.className = "coupon-list";
+  await fixture.send("PAYBACK_START");
+  assert.equal(fixture.clicks.length, 0);
+});
+
+test("code entry appearing during the reload delay prevents navigation", async () => {
+  const fixture = page({ inactive: 1 });
+  fixture.card("Aktivieren");
+  assert.equal((await fixture.send("PAYBACK_START")).reloadPending, true);
+  fixture.card("Zur Code-Eingabe");
+  await fixture.flushReload();
+  assert.equal(fixture.reloads.length, 0);
+  assert.equal((await fixture.send("PAYBACK_GET_STATUS")).reloadPending, false);
+});
+
+test("filtered run skips participation and manual clicks", async () => {
+  const p = page({ inactive: 3 });
+  p.card("Jetzt teilnehmen");
+  p.card("Zur Code-Eingabe");
+  const regular = p.card("Aktivieren");
+  const result = await p.send("PAYBACK_START", { participation: false, openCodes: false });
+  assert.deepEqual(p.clicks, [regular]);
+  assert.equal(result.phase, "success");
+  assert.equal(result.codeEntryRequired, 1);
+  assert.equal(result.remaining, 0);
+  assert.equal(result.reloadPending, false);
+});
+
+test("no reload when disabled, summary has only counts, phase and time", async () => {
+  const p = page({ inactive: 1 });
+  p.card("Aktivieren");
+  const result = await p.send("PAYBACK_START", { autoReload: false });
+  assert.equal(result.reloadPending, false);
+  assert.equal(p.storage.lastRun.activated, 1);
+  assert.deepEqual(Object.keys(p.storage.lastRun).sort(),
+    ["activated", "codeEntryRequired", "failed", "phase", "remaining", "time"]);
+  const scans = p.scans;
+  await p.send("PAYBACK_GET_STATUS");
+  assert.equal(p.scans, scans);
+});
+
+test("private runs leave no summary", async () => {
+  const p = page({ inactive: 1, privateMode: true });
+  p.card("Aktivieren");
+  await p.send("PAYBACK_START");
+  assert.deepEqual(p.storage, {});
+});
+
+test("retry only clicks the failed coupon and preserves previous successes", async () => {
+  const p = page({ inactive: 2 });
+  const first = p.card("Aktivieren");
+  const failed = p.card("Aktivieren", { succeeds: false });
+  const result = await p.send("PAYBACK_START");
+  assert.equal(result.retryCount, 1);
+  assert.equal(result.failedLabels.length, 1);
+  p.card("Aktivieren");
+  failed.onClick = () => { failed.textContent = "Aktiviert"; };
+  const retry = await p.send("PAYBACK_RETRY");
+  assert.deepEqual(p.clicks, [first, failed, failed]);
+  assert.equal(retry.activated, 2);
+  assert.equal(retry.failed, 0);
+  assert.equal(retry.retryCount, 0);
+  assert.equal(retry.reloadPending, false);
+  assert.equal(p.storage.lastRun.activated, 2);
+});
+
+test("retry refuses a reused card and does not inflate failure counts", async () => {
+  const p = page({ inactive: 1 });
+  const failed = p.card("Aktivieren", { succeeds: false });
+  await p.send("PAYBACK_START");
+  assert.equal((await p.send("PAYBACK_RETRY")).failed, 1);
+  failed.parentElement.setAttribute("data-coupon-id", "different");
+  const result = await p.send("PAYBACK_RETRY");
+  assert.equal(p.clicks.length, 2);
+  assert.equal(result.phase, "error");
+  assert.equal(result.failed, 1);
+});
+
+test("participation stays opt-in for a filtered run even with a conflicting aria label", async () => {
+  const p = page({ inactive: 2, active: 3 });
+  const special = p.card("Jetzt teilnehmen", { aria: "Aktivieren" });
+  const regular = p.card("Aktivieren");
+  const filtered = await p.send("PAYBACK_START", { participation: false });
+  assert.deepEqual(p.clicks, [regular]);
+  assert.equal(filtered.reloadPending, false);
+  const expanded = await p.send("PAYBACK_START", { participation: true });
+  assert.deepEqual(p.clicks, [regular, special]);
+  assert.equal(expanded.phase, "success");
+  assert.equal(expanded.pageActivatedTotal, 5);
+});
+
+test("filtered run does not report unknown missing cards as complete", async () => {
+  const p = page({ inactive: 2 });
+  assert.equal((await p.send("PAYBACK_START", { participation: false })).phase, "error");
 });
