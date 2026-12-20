@@ -138,6 +138,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
     },
     clearTimeout: (id) => reloadTimers.delete(id),
     browser: { extension: { inIncognitoContext: privateMode }, storage: { local: { set: async patch => Object.assign(storage, patch) } }, runtime: {
+      getURL: path => `moz-extension://fixture/${path}`,
       sendMessage: (message) => {
         if (message.type !== "PAYBACK_FORCE_RELOAD") return Promise.resolve();
         reloads.push(message);
@@ -609,6 +610,7 @@ test("overlay collapse, expand and stop use the current run", async () => {
   p.card("Aktivieren");
   p.card("Aktivieren");
   const pending = p.send("PAYBACK_START");
+  assert.equal(p.overlay().querySelector("img").src, "moz-extension://fixture/icons/icon-48.png");
   const [toggle, stop] = p.overlay().querySelectorAll("button");
   toggle.clickHandler();
   assert.equal(toggle.getAttribute("aria-expanded"), "false");

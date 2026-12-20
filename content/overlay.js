@@ -30,7 +30,7 @@ window.paybackModules.overlay = (state, requestStop) => {
         box-shadow: 0 6px 26px #0e234630; }
       section.mini { width: auto; }
       header, footer { display: flex; align-items: center; gap: 8px; }
-      header::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #347aff; }
+      header img { width: 24px; height: 24px; flex: none; }
       strong { font-size: 14px; }
       b, button { margin-left: auto; }
       button { font: inherit; font-weight: 650; color: #1056d6; background: none; border: 0;
@@ -56,6 +56,9 @@ window.paybackModules.overlay = (state, requestStop) => {
     const panel = create("section");
     panel.setAttribute("aria-label", "PAYBACK Coupons");
     const header = create("header");
+    const logo = create("img");
+    logo.src = browser.runtime.getURL("icons/icon-48.png");
+    logo.alt = "";
     const title = create("strong");
     title.setAttribute("role", "status");
     const percent = create("b");
@@ -83,7 +86,7 @@ window.paybackModules.overlay = (state, requestStop) => {
     }
     collapse(false);
     toggle.addEventListener("click", () => collapse(!body.hidden));
-    header.append(title, percent, toggle);
+    header.append(logo, title, percent, toggle);
     footer.append(message, stop);
     body.append(track, footer);
     panel.append(header, body);

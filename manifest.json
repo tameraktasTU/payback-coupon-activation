@@ -45,6 +45,12 @@
       "run_at": "document_idle"
     }
   ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon-48.png"],
+      "matches": ["https://www.payback.de/*", "https://payback.de/*"]
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "payback-coupon-activation@local.addon",

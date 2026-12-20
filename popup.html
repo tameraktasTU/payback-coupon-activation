@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="icons/icon-32.png">
   <title>PAYBACK Coupon Activation</title>
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -15,7 +16,7 @@
   <main>
     <div id="home">
       <header>
-        <img src="icons/icon-48.png" width="32" height="32" alt="">
+        <img src="icons/icon-32.png" srcset="icons/icon-48.png 1.5x, icons/icon-96.png 3x" width="32" height="32" alt="">
         <h1>PAYBACK Coupons</h1>
         <button id="preferences" class="icon" aria-label="Einstellungen" title="Einstellungen" aria-controls="options"><svg aria-hidden="true"><use href="#gear"/></svg></button>
       </header>
@@ -57,6 +58,7 @@
       <header>
         <button id="goBack" class="icon" aria-label="Zurück"><svg aria-hidden="true"><use href="#back"/></svg></button>
         <h1 id="optionsTitle">Einstellungen</h1>
+        <img src="icons/icon-48.png" srcset="icons/icon-96.png 2x" width="28" height="28" alt="">
       </header>
       <fieldset id="settings" disabled>
         <legend>Automatische Aktivierung</legend>
