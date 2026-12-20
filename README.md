@@ -15,6 +15,7 @@ Diese Firefox-Erweiterung erkennt offene Coupons auf der PAYBACK-Couponseite und
 - **Gesammelt aktivieren:** Verarbeitet bis zu fünf Coupons gleichzeitig mit kurzem Abstand zwischen den Klicks und prüft das Ergebnis für jeden Coupon einzeln. Nur ein sichtbarer Aktiviert-Status am Button oder ein neu erschienener Aktiviert-Hinweis auf derselben Karte zählt als Bestätigung.
 - **Nachgeladene Coupons finden:** Wenn eindeutige Seitenzähler fehlen, scrollt die Erweiterung bis zum stabilen Seitenende, um weitere Coupon-Karten zu erfassen. Auch gleichartige Coupons werden einzeln gezählt.
 - **Fortschritt live verfolgen:** Vor dem Start zeigt der Balken den Anteil der bereits aktivierten Coupons. Während des Laufs zeigt er, wie viele Aktivierungen im aktuellen Lauf bestätigt wurden. Nach den ersten verarbeiteten Coupons schätzt die Erweiterung die Restzeit.
+- **Fortschritt am Symbol:** Während der ersten Suche erscheint „…“. Danach zeigt das Firefox-Symbol die Zahl der noch offenen automatischen Aktivierungen. Ein grünes Häkchen bestätigt den Abschluss der Automatik. Coupons mit manueller Code-Eingabe zählen separat.
 - **Teilnahme-Coupons erkennen:** Unterstützt neben „Jetzt aktivieren“ und „Aktivieren“ auch „Jetzt teilnehmen“ und „Teilnehmen“, sofern diese im Coupon-Kontext stehen.
 - **Coupons mit Code berücksichtigen:** Öffnet „Zur Code-Eingabe“ standardmäßig einmal pro Coupon und Seitenaufruf. Die Eingabe des Codes bleibt manuell; das Öffnen zählt nicht als erfolgreiche Aktivierung.
 - **Automatisch abschließen:** Beendet den Lauf, sobald keine offenen Aktivierungen mehr erkannt werden. Ein Lauf lässt sich über „Stoppen“ abbrechen und hat eine Zeitgrenze von vier Minuten.
@@ -43,7 +44,7 @@ Die temporäre Installation gilt bis zum nächsten Firefox-Neustart. Für eine d
 2. Lass den PAYBACK-Tab geöffnet und klicke auf das Symbol der Erweiterung.
 3. Klicke auf die blaue Schaltfläche, etwa **„16 Coupons aktivieren“**. Wenn noch keine Coupons sichtbar sind, wähle **„Coupons suchen“**.
 4. Verfolge den Fortschritt im Popup oder direkt auf der Seite. Mit **„−“** und **„+“** verkleinerst oder vergrößerst du die Anzeige auf der Seite. Du kannst den Vorgang in beiden Ansichten stoppen.
-5. **„Letzter Lauf“** zeigt das gespeicherte Ergebnis auch nach dem Neuladen an. Über das Papierkorbsymbol löschst du diese Zusammenfassung.
+
 
 Über **„PAYBACK-Couponseite öffnen“** im Popup kannst du die Coupon-Übersicht direkt in einem neuen Tab öffnen.
 
@@ -73,7 +74,7 @@ Bei Coupons mit **„Zur Code-Eingabe“** öffnet die Erweiterung die Eingabe b
 
 Die Erweiterung arbeitet innerhalb der PAYBACK-Webseite und nutzt deine bestehende Browser-Sitzung. Sie liest oder speichert keine Zugangsdaten, enthält kein Tracking und sendet keine persönlichen Daten an externe Dienste. Die Aktivierung selbst erfolgt über die PAYBACK-Webseite.
 
-Firefox speichert die Einstellungen und eine einzige Zusammenfassung lokal im Browserprofil. Sie enthält Zeitpunkt, Status und Zähler des letzten Laufs, keine Coupon-Texte, Codes oder Kontokennungen. Die Zusammenfassung ist profilweit und kann daher auch von einem anderen PAYBACK-Tab stammen. Private Fenster zeigen und speichern keine Zusammenfassung.
+Firefox speichert nur die Einstellungen lokal im Browserprofil. Das aktuelle Ergebnis bleibt bis zum Neuladen im Tab sichtbar.
 
 Die Berechtigungen sind in [`manifest.json`](manifest.json) festgelegt:
 
@@ -81,7 +82,7 @@ Die Berechtigungen sind in [`manifest.json`](manifest.json) festgelegt:
 | --- | --- |
 | Zugriff auf `https://www.payback.de/*` und `https://payback.de/*` | Coupon-Karten und Status auf PAYBACK lesen sowie die Aktivierungsbuttons betätigen. |
 | `scripting` | Die Inhaltsskripte bei Bedarf im geöffneten PAYBACK-Tab nachladen. |
-| `storage` | Einstellungen und die letzte Zusammenfassung lokal in Firefox speichern. |
+| `storage` | Einstellungen lokal in Firefox speichern. |
 
 Das Manifest deklariert ausdrücklich, dass keine Datenerhebung erforderlich ist (`data_collection_permissions.required: ["none"]`).
 
@@ -138,7 +139,7 @@ Die Tests verwenden den integrierten Test-Runner von Node.js und benötigen kein
 node --test tests/background.test.cjs tests/content.test.cjs tests/popup.test.cjs
 ```
 
-Die Tests simulieren unter anderem unveränderte PAYBACK-Zähler, nachgeladene Coupons und Coupons mit Code, fehlgeschlagene Aktivierungen, Abbrüche und das automatische Neuladen. Sie prüfen auch die Einstellungen, gezielte Wiederholungen, lokale Zusammenfassungen und die Kommunikation zwischen Popup, Inhaltsskript und Hintergrundskript. Ein Test auf der echten PAYBACK-Webseite bleibt für Änderungen an der Coupon-Erkennung sinnvoll.
+Die Tests simulieren unter anderem unveränderte PAYBACK-Zähler, nachgeladene Coupons und Coupons mit Code, fehlgeschlagene Aktivierungen, Abbrüche und das automatische Neuladen. Sie prüfen auch die Einstellungen, gezielte Wiederholungen und die Kommunikation zwischen Popup, Inhaltsskript und Hintergrundskript. Ein Test auf der echten PAYBACK-Webseite bleibt für Änderungen an der Coupon-Erkennung sinnvoll.
 
 ### Fehler melden und beitragen
 

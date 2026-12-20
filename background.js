@@ -36,10 +36,9 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
 
   let text = "";
   if (phase === "running" || phase === "scanning") {
-    text = String(state.activated || 0);
-  } else if (phase === "success") {
-    text = "✓";
-  } else if (phase === "already_done") {
+    const discovering = phase === "scanning" && !state.activationTarget && !state.remaining;
+    text = discovering ? "…" : String(state.remaining ?? 0);
+  } else if (phase === "success" || phase === "already_done") {
     text = "✓";
   } else if (phase === "cancelled") {
     text = "⏸";

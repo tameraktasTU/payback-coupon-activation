@@ -10,6 +10,7 @@ const paybackUrl = "https://www.payback.de/coupons";
 function background({ url = paybackUrl, reloadError } = {}) {
   let listener;
   const reloads = [];
+  const badges = [];
   vm.runInNewContext(source, {
     browser: {
       runtime: { onMessage: { addListener(fn) { listener = fn; } } },
@@ -20,11 +21,12 @@ function background({ url = paybackUrl, reloadError } = {}) {
           if (reloadError) throw new Error(reloadError);
         }
       },
-      action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} }
+      action: { setBadgeText: async ({ tabId, text }) => badges.push([tabId, text]), setBadgeBackgroundColor: async () => {} }
     }, console
   });
   return {
-    reloads,
+    reloads, badges,
+    progress: state => listener({ type: "PAYBACK_PROGRESS", state }, { tab: { id: 42 } }),
     send: (sender = { tab: { id: 42, url: paybackUrl }, url: paybackUrl, frameId: 0 }) =>
       listener({ type: "PAYBACK_FORCE_RELOAD" }, sender)
   };
@@ -59,4 +61,14 @@ test("returns a reload failure to the content script", async () => {
   const result = await fixture.send();
   assert.equal(result.reloaded, false);
   assert.equal(result.error, "Tab geschlossen");
+});
+
+test("per-tab badge counts remaining activations and marks completed runs", async () => {
+  const p = background();
+  await p.progress({ phase: "scanning", remaining: 0, activationTarget: 0 });
+  await p.progress({ phase: "scanning", remaining: 18 });
+  await p.progress({ phase: "running", remaining: 13, activated: 5 });
+  await p.progress({ phase: "running", remaining: 0, activated: 18 });
+  for (const phase of ["success", "already_done", "cancelled", "error"]) await p.progress({ phase });
+  assert.deepEqual(p.badges, ["…", "18", "13", "0", "✓", "✓", "⏸", "!"].map(text => [42, text]));
 });

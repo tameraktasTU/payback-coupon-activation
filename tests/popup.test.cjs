@@ -31,8 +31,10 @@ async function popup(initialState, url = "https://www.payback.de/coupons", store
     clearInterval: (id) => polls.delete(id),
     browser: {
       runtime: { onMessage: { addListener(cb) { fixture.progress = cb; } } },
-      storage: { local: { get: async () => stored, remove: async key => delete stored[key], set: async patch => Object.assign(stored, patch) },
-        onChanged: { addListener(cb) { fixture.change = cb; } } },
+      storage: { local: {
+        get: async key => { fixture.storageKey = key; return stored; },
+        set: async patch => Object.assign(stored, patch)
+      } },
       tabs: {
         query: async () => [{ id: 42, url }],
         sendMessage: async (id, message) => {
@@ -109,10 +111,10 @@ test("one status read, tab-specific progress and saved preferences", async () =>
   assert.equal(fixture.messages.length, 2);
 });
 
-test("last result remains separate from fresh counters", async () => {
+test("popup reads only preferences even if an old summary exists", async () => {
   const lastRun = { phase: "success", time: 10000, activated: 9, failed: 0, remaining: 0 };
   const fixture = await popup({ phase: "idle" }, undefined, { lastRun });
-  assert.match(fixture.element("lastResult").textContent, /9 neu aktiviert/);
+  assert.equal(fixture.storageKey, "settings");
   assert.equal(fixture.element("activated").textContent, "0");
 });
 
@@ -131,9 +133,9 @@ test("overview and run show the corresponding denominator and single action", as
   assert.equal(p.messages.at(-1).type, "PAYBACK_CANCEL");
 });
 
-test("settings return focus and clearing history leaves preferences alone", async () => {
+test("settings return focus without changing preferences", async () => {
   const p = await popup({ phase: "idle" }, undefined, {
-    settings: { openCodes: false }, lastRun: { time: 100, phase: "success", activated: 3 }
+    settings: { openCodes: false }
   });
   p.element("preferences").click();
   assert.equal(p.element("home").hidden, true);
@@ -141,8 +143,6 @@ test("settings return focus and clearing history leaves preferences alone", asyn
   p.keydown({ key: "Escape", preventDefault() {} });
   assert.equal(p.element("options").hidden, true);
   assert.equal(p.focus, "preferences");
-  await p.element("clearLast").click();
-  assert.equal(p.element("lastRun").hidden, true);
   assert.deepEqual(p.stored, { settings: { openCodes: false } });
 });
 

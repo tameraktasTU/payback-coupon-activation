@@ -10,33 +10,10 @@ function readOptions() {
   return Object.fromEntries(optionIds.map(id => [id, $(id).checked]));
 }
 
-function storageNotice(message) {
-  $("storageNotice").textContent = message || "Einstellungen konnten nicht gespeichert oder gelesen werden. Bitte prüfe die Auswahl.";
+function storageNotice() {
+  $("storageNotice").textContent = "Einstellungen konnten nicht gespeichert oder gelesen werden. Bitte prüfe die Auswahl.";
   $("storageNotice").hidden = false;
 }
-
-function showLastRun(result) {
-  $("lastRun").hidden = !result;
-  if (!result) return;
-  const date = new Date(result.time);
-  $("lastTime").textContent = date.toLocaleDateString("de-DE", { dateStyle: "short" }) + "\n" +
-    date.toLocaleTimeString("de-DE", { timeStyle: "short" });
-  const summary = [`${result.activated} neu aktiviert`];
-  if (result.failed) summary.push(`${result.failed} unbestätigt`);
-  if (result.remaining) summary.push(`${result.remaining} offen`);
-  if (result.codeEntryRequired) summary.push("Code-Eingabe offen");
-  if (result.phase === "cancelled") summary.unshift("Gestoppt");
-  if (result.phase === "error" && !result.failed) summary.unshift("Prüfung unvollständig");
-  $("lastResult").textContent = summary.join(" · ");
-}
-
-$("clearLast").addEventListener("click", async () => {
-  try {
-    await browser.storage.local.remove("lastRun");
-    showLastRun(null);
-    $("couponPageButton").focus();
-  } catch { storageNotice("Der letzte Lauf konnte nicht gelöscht werden."); }
-});
 
 function showSettings(open) {
   $("options").hidden = !open;
@@ -128,6 +105,7 @@ function render(state = {}) {
     message = "Starte eine Suche, um weitere Coupons zu laden.";
   } else if (state.codeEntryRequired && completed) {
     title = "Code-Eingabe offen";
+    message = state.codeEntryRequired === 1 ? "1 Coupon benötigt einen Code." : `${state.codeEntryRequired} Coupons benötigen einen Code.`;
   } else if (phase === "error" && failed) {
     title = "Prüfung unvollständig";
     const reasons = [];
@@ -248,12 +226,6 @@ browser.runtime.onMessage.addListener((message, sender) => {
   else startPolling();
 });
 
-browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.lastRun && !browser.extension?.inIncognitoContext) {
-    showLastRun(changes.lastRun.newValue);
-  }
-});
-
 async function init() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id || null;
@@ -268,9 +240,8 @@ async function init() {
     $("couponPageButton").className = "primary";
   }
   try {
-    const { settings, lastRun } = await browser.storage.local.get(["settings", "lastRun"]);
+    const { settings } = await browser.storage.local.get("settings");
     for (const id of optionIds) $(id).checked = settings?.[id] !== false;
-    if (!browser.extension?.inIncognitoContext) showLastRun(lastRun);
   } catch {
     for (const id of optionIds) $(id).checked = false;
     storageNotice();

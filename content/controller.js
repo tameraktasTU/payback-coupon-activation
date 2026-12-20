@@ -622,18 +622,8 @@
     dismissLater();
   }
 
-  async function completeRun() {
+  function completeRun() {
     scheduleReloadAfterCompletion();
-    if (!browser.extension?.inIncognitoContext) {
-      const { phase, activated, failed, remaining, codeEntryRequired } = state;
-      try {
-        await browser.storage.local.set({
-          lastRun: { phase, activated, failed, remaining, codeEntryRequired, time: Date.now() }
-        });
-      } catch (error) {
-        console.warn("Ergebnis konnte nicht gespeichert werden.", error);
-      }
-    }
     const result = snapshot();
     browser.runtime.sendMessage({ type: "PAYBACK_PROGRESS", state: result }).catch(() => {});
     return result;

@@ -537,14 +537,13 @@ test("filtered run skips participation and manual clicks", async () => {
   assert.equal(result.reloadPending, false);
 });
 
-test("no reload when disabled, summary has only counts, phase and time", async () => {
+test("completed runs respect the reload setting and never persist results", async () => {
   const p = page({ inactive: 1 });
   p.card("Aktivieren");
   const result = await p.send("PAYBACK_START", { autoReload: false });
   assert.equal(result.reloadPending, false);
-  assert.equal(p.storage.lastRun.activated, 1);
-  assert.deepEqual(Object.keys(p.storage.lastRun).sort(),
-    ["activated", "codeEntryRequired", "failed", "phase", "remaining", "time"]);
+  assert.equal(result.activated, 1);
+  assert.deepEqual(p.storage, {});
   const scans = p.scans;
   await p.send("PAYBACK_GET_STATUS");
   assert.equal(p.scans, scans);
@@ -572,7 +571,7 @@ test("retry only clicks the failed coupon and preserves previous successes", asy
   assert.equal(retry.failed, 0);
   assert.equal(retry.retryCount, 0);
   assert.equal(retry.reloadPending, false);
-  assert.equal(p.storage.lastRun.activated, 2);
+  assert.deepEqual(p.storage, {});
 });
 
 test("retry refuses a reused card and does not inflate failure counts", async () => {
