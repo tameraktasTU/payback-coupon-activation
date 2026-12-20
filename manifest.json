@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PAYBACK Coupon Activation",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Aktiviert PAYBACK Coupons sicher in Batches, erkennt auch „Jetzt teilnehmen“ und zeigt einen ruhigen, übersichtlichen Live-Fortschritt.",
   "host_permissions": [
     "https://www.payback.de/*",

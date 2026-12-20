@@ -59,7 +59,7 @@
     codeEntryControls, codeEntryKeyFor, isActivationButton, activationControls, activationButtons,
     activatedSignatures, activationKeyFor } = detection;
   const { pageCouponCounters, activatedTotalFromPage } = modules.counters(detection);
-  const { renderOverlay, dismissLater } = modules.overlay(state);
+  const { renderOverlay, dismissLater } = modules.overlay(state, requestStop);
   const cancelled = () => cancelRequested;
   const verification = modules.verification({ ...detection, checkRun, sleep, cancelled });
   const { cardHasBadge } = verification;
@@ -73,7 +73,10 @@
     const failedLabels = running ? [] : [...failures.values()].map(({ label }, index) =>
       label || `Coupon ${index + 1}`
     );
-    return { ...state, retryCount: failures.size, failedLabels };
+    const clickErrors = [...failures.values()].filter(item => item.clickError).length;
+    return { ...state, retryCount: failures.size, failedLabels, clickErrors,
+      needsLogin: state.phase === "idle" ? loginRequired() : Boolean(state.needsLogin),
+      stopping: running && cancelRequested };
   }
 
   function computeProgress() {
@@ -92,8 +95,8 @@
       if (patch.phase === "already_done") patch.message = "Keine automatische Aktivierung mehr offen.";
       const count = state.codeEntryRequired;
       patch.message += state.codeEntryClicked > 0
-        ? ` ${state.codeEntryClicked} Angebot${state.codeEntryClicked === 1 ? "" : "e"} zur Code-Eingabe einmal angeklickt. Die Code-Eingabe bleibt manuell.`
-        : ` ${count} Angebot${count === 1 ? " erfordert" : "e erfordern"} eine manuelle Code-Eingabe.`;
+        ? ` ${state.codeEntryClicked} Coupon${state.codeEntryClicked === 1 ? "" : "s"} zur Code-Eingabe einmal angeklickt. Die Code-Eingabe bleibt manuell.`
+        : ` ${count} Coupon${count === 1 ? " erfordert" : "s erfordern"} eine manuelle Code-Eingabe.`;
     }
     Object.assign(state, patch, { updatedAt: Date.now() });
     computeProgress();
@@ -315,12 +318,14 @@
     if (!onCouponPage() || loginRequired()) {
       dismissLater();
       updateState({
-        phase: "error",
+        phase: "error", needsLogin: onCouponPage(),
         message: onCouponPage() ? "Bitte melde dich bei PAYBACK an und starte erneut." : "Öffne bitte die PAYBACK-Couponseite."
       });
       return snapshot();
     }
 
+    state.needsLogin = false;
+    state.empty = false;
     const previous = settings;
     settings = {
       autoReload: options?.autoReload !== false,
@@ -573,7 +578,7 @@
           pageInactiveTotal: remaining,
           pageTotal: Math.max(finalLiveCounts.total, finalLiveCounts.activeTotal + remaining),
           remaining,
-          message: `${remaining} Coupon${remaining === 1 ? "" : "s"} konnten nicht sicher als aktiviert bestätigt werden. Bitte erneut versuchen.`
+          message: `${remaining} Coupon${remaining === 1 ? "" : "s"} konnten nicht sicher als aktiviert bestätigt werden. Bitte erneut aktivieren.`
         });
       } else if (activeTotal || state.codeEntryRequired || (!settings.participation && detection.hasParticipationOffer())) {
         updateState({
@@ -590,6 +595,7 @@
       } else {
         updateState({
           phase: "error",
+          empty: true,
           message: "Keine Coupons erkannt. Prüfe deine Anmeldung und ob die Couponseite vollständig geladen ist."
         });
       }
@@ -599,6 +605,7 @@
       console.error("PAYBACK Coupon Activation:", error);
       updateState({
         phase: "error",
+        needsLogin: loginRequired(),
         message: error?.message || "Unbekannter Fehler"
       });
       return snapshot();
@@ -632,6 +639,12 @@
     return result;
   }
 
+  function requestStop() {
+    if (!running || cancelRequested) return;
+    cancelRequested = true;
+    updateState({ message: "Stoppe nach dem aktuellen Schritt …" });
+  }
+
   browser.runtime.onMessage.addListener((message) => {
     if (message?.type === "PAYBACK_GET_STATUS") {
       refreshPageCounters();
@@ -649,8 +662,7 @@
         updateState({ message: `${reloadCompletionMessage} Automatisches Neuladen gestoppt.` });
         return Promise.resolve(snapshot());
       }
-      cancelRequested = true;
-      updateState({ message: "Stoppe nach dem aktuellen Schritt …" });
+      requestStop();
       return Promise.resolve(snapshot());
     }
   });

@@ -2,103 +2,79 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PAYBACK Coupon Activation</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <main class="app">
-    <header class="header">
-      <img src="icons/icon-48.png" width="38" height="38" alt="">
-      <div>
-        <h1>PAYBACK Coupon Activation</h1>
-        <p>PAYBACK Coupons gesammelt aktivieren</p>
-      </div>
-    </header>
-
-    <section id="unsupported" class="notice hidden">
-      <strong>Die PAYBACK-Couponseite ist nicht geöffnet.</strong>
-      <span>Öffne die PAYBACK-Couponseite in diesem Tab und starte das Add-on erneut.</span>
-    </section>
-
-    <section id="statusCard" class="status-card">
-      <div class="status-row">
-        <span id="statusDot" class="dot idle"></span>
-        <div>
-          <strong id="statusTitle">Bereit</strong>
-          <p id="statusMessage">Klicke auf „Coupons aktivieren“, um zu starten.</p>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.8 2.1 1.3 2.8-.8 2 3.4-2.1 2v2.6l2.1 2-2 3.4-2.8-.8-2.1 1.3L14 22h-4l-.7-2.8-2.1-1.3-2.8.8-2-3.4 2.1-2v-2.6l-2.1-2 2-3.4 2.8.8 2.1-1.3z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-10 10M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8m7-11v5l3 2"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  </svg>
+  <main>
+    <div id="home">
+      <header>
+        <img src="icons/icon-48.png" width="32" height="32" alt="">
+        <h1>PAYBACK Coupons</h1>
+        <button id="preferences" class="icon" aria-label="Einstellungen" title="Einstellungen" aria-controls="options"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+      </header>
+      <section id="statusCard" aria-labelledby="statusTitle">
+        <div class="line">
+          <h2 aria-live="polite" aria-atomic="true"><span id="statusDot"></span><span id="statusTitle">Lade Couponstatus …</span></h2>
+          <span id="runHint"></span>
         </div>
-      </div>
-      <div class="progress-track" aria-hidden="true">
-        <div id="progressBar" class="progress-bar" style="width:0%"></div>
-      </div>
-      <div class="progress-labels">
-        <span id="progressLabel">0 %</span>
-        <span id="remainingLabel">0 offen</span>
-      </div>
-
-      <div id="runSummary" class="run-summary hidden" aria-live="polite">
-        <div class="run-summary-header">
-          <span class="spinner" aria-hidden="true"></span>
-          <span>Automatische Batch-Aktivierung</span>
-          <span class="batch-badge">bis zu 5 gleichzeitig</span>
-        </div>
-        <div class="run-summary-grid">
-          <div>
-            <strong id="processedCount">0 / 0</strong>
-            <small>verarbeitet</small>
+        <div id="numbers" hidden>
+          <div class="line count">
+            <div><strong id="amount"></strong> <span id="denominator"></span></div>
+            <b id="progressLabel"></b>
           </div>
-          <div>
-            <strong id="runSuccessCount">0</strong>
-            <small>erfolgreich</small>
+          <div id="track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+            <div id="progressBar"></div>
           </div>
-          <div>
-            <strong id="runErrorCount">0</strong>
-            <small>nicht bestätigt</small>
+          <div class="stub">
+            <div><strong id="remaining"></strong> offen</div>
+            <div><strong id="activated"></strong> <span id="activeLabel">aktiviert</span></div>
+            <div id="pending"><strong id="failed"></strong> unbestätigt</div>
           </div>
         </div>
-      </div>
-      <p id="runHint" class="reload-info hidden"></p>
-      <details id="failedDetails" class="hidden">
-        <summary>Nicht bestätigte Coupons</summary>
+        <p id="statusMessage" hidden></p>
+      </section>
+      <details id="failedDetails" hidden>
+        <summary id="failureSummary">Betroffene Coupons</summary>
         <ul id="failedList"></ul>
       </details>
-    </section>
-
-    <section class="stats" aria-label="Coupon-Status">
-      <div class="stat success"><span id="pageActivatedTotal">0</span><small>aktiviert</small></div>
-      <div class="stat open"><span id="pageInactiveTotal">0</span><small>nicht aktiviert</small></div>
-      <div class="stat"><span id="activated">0</span><small>neu aktiviert</small></div>
-      <div class="stat danger"><span id="failed">0</span><small>Fehler</small></div>
-    </section>
-
-    <div class="actions">
-      <button id="startButton" disabled class="primary">Coupons aktivieren</button>
-      <button id="retryButton" class="secondary hidden">Nur Fehler prüfen</button>
-      <button id="cancelButton" class="secondary hidden">Stoppen</button>
+      <div id="actions">
+        <button id="retryButton" class="primary" hidden></button>
+        <button id="startButton" class="primary" disabled>Coupons aktivieren</button>
+        <button id="cancelButton" class="primary" hidden>Aktivierung stoppen</button>
+      </div>
+      <button id="couponPageButton" class="outline">PAYBACK-Couponseite öffnen <svg aria-hidden="true"><use href="#external"/></svg></button>
+      <section id="lastRun" hidden>
+        <div>
+          <h2><svg aria-hidden="true"><use href="#clock"/></svg>Letzter Lauf</h2>
+          <p id="lastResult"></p>
+        </div>
+        <time id="lastTime"></time>
+        <button id="clearLast" class="icon" aria-label="Letzten Lauf löschen" title="Letzten Lauf löschen"><svg aria-hidden="true"><use href="#trash"/></svg></button>
+      </section>
     </div>
-
-    <details class="preferences">
-      <summary>Einstellungen</summary>
+    <section id="options" hidden aria-labelledby="optionsTitle">
+      <header>
+        <button id="goBack" class="icon" aria-label="Zurück"><svg aria-hidden="true"><use href="#back"/></svg></button>
+        <h1 id="optionsTitle">Einstellungen</h1>
+      </header>
       <fieldset id="settings" disabled>
-        <label><input id="participation" type="checkbox" checked> „Jetzt teilnehmen“ einschließen</label>
-        <label><input id="openCodes" type="checkbox" checked> Code-Eingaben öffnen</label>
-        <label><input id="autoReload" type="checkbox" checked> Nach Erfolg automatisch neu laden</label>
-        <small>Nach 1,5 Sekunden, sofern keine Code-Eingabe offen ist und Teilnahme-Angebote eingeschlossen sind.</small>
+        <legend>Automatische Aktivierung</legend>
+        <label><span>Teilnahme-Coupons<small>Auch „Jetzt teilnehmen“ und „Teilnehmen“ anklicken.</small></span><input id="participation" type="checkbox" role="switch" checked></label>
+        <label><span>Code-Eingaben öffnen<small>Du gibst den Code selbst ein.</small></span><input id="openCodes" type="checkbox" role="switch" checked></label>
+        <label><span>Automatisch neu laden<small>1,5 Sekunden nach Erfolg, wenn Teilnahme-Coupons eingeschlossen sind und kein Code offen ist.</small></span><input id="autoReload" type="checkbox" role="switch" checked></label>
       </fieldset>
-    </details>
-    <p id="storageNotice" class="notice hidden" role="alert"></p>
-    <section id="lastRun" class="previous hidden">
-      <div><strong>Letzter Lauf</strong><span id="lastTime"></span></div>
-      <p id="lastResult"></p>
+      <p id="saveHint">Die Auswahl wird in Firefox gespeichert und gilt ab dem nächsten Start.</p>
     </section>
-
-    <button id="couponPageButton" class="link-button" type="button" title="PAYBACK-Couponseite in einem neuen Tab öffnen">
-      <span>Zur PAYBACK-Couponseite</span>
-      <span class="external-icon" aria-hidden="true">↗</span>
-    </button>
-
-    <p class="privacy">Keine Zugangsdaten, kein Tracking, keine Datenübertragung.</p>
+    <p id="storageNotice" role="alert" hidden></p>
   </main>
   <script src="popup.js"></script>
 </body>

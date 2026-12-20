@@ -10,27 +10,55 @@ function readOptions() {
   return Object.fromEntries(optionIds.map(id => [id, $(id).checked]));
 }
 
-function storageNotice() {
-  $("storageNotice").textContent = "Einstellungen konnten nicht gespeichert oder gelesen werden. Bitte prüfe die Auswahl.";
-  $("storageNotice").classList.toggle("hidden", false);
+function storageNotice(message) {
+  $("storageNotice").textContent = message || "Einstellungen konnten nicht gespeichert oder gelesen werden. Bitte prüfe die Auswahl.";
+  $("storageNotice").hidden = false;
 }
 
 function showLastRun(result) {
-  $("lastRun").classList.toggle("hidden", !result);
+  $("lastRun").hidden = !result;
   if (!result) return;
-  $("lastTime").textContent = new Date(result.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
-  $("lastResult").textContent = [
-    result.codeEntryRequired && ["already_done", "success"].includes(result.phase)
-      ? "Code-Eingabe offen" : PHASE_UI[result.phase]?.[0],
-    `${result.activated} neu aktiviert`, `${result.failed} nicht bestätigt`, `${result.remaining} offen`
-  ].join(" · ");
+  const date = new Date(result.time);
+  $("lastTime").textContent = date.toLocaleDateString("de-DE", { dateStyle: "short" }) + "\n" +
+    date.toLocaleTimeString("de-DE", { timeStyle: "short" });
+  const summary = [`${result.activated} neu aktiviert`];
+  if (result.failed) summary.push(`${result.failed} unbestätigt`);
+  if (result.remaining) summary.push(`${result.remaining} offen`);
+  if (result.codeEntryRequired) summary.push("Code-Eingabe offen");
+  if (result.phase === "cancelled") summary.unshift("Gestoppt");
+  if (result.phase === "error" && !result.failed) summary.unshift("Prüfung unvollständig");
+  $("lastResult").textContent = summary.join(" · ");
 }
+
+$("clearLast").addEventListener("click", async () => {
+  try {
+    await browser.storage.local.remove("lastRun");
+    showLastRun(null);
+    $("couponPageButton").focus();
+  } catch { storageNotice("Der letzte Lauf konnte nicht gelöscht werden."); }
+});
+
+function showSettings(open) {
+  $("options").hidden = !open;
+  $("home").hidden = open;
+  $(open ? "goBack" : "preferences").focus();
+}
+
+$("preferences").addEventListener("click", () => showSettings(true));
+$("goBack").addEventListener("click", () => showSettings(false));
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !$("options").hidden) {
+    event.preventDefault();
+    showSettings(false);
+  }
+});
 
 for (const id of optionIds) {
   $(id).addEventListener("change", async () => {
     try {
       await browser.storage.local.set({ settings: readOptions() });
-      $("storageNotice").classList.toggle("hidden", true);
+      if (id === "participation" && supported) await refreshStatus();
+      $("storageNotice").hidden = true;
     } catch { storageNotice(); }
   });
 }
@@ -54,79 +82,106 @@ function isPaybackUrl(url = "") {
   return /^https:\/\/(?:www\.)?payback\.de\/coupons(?:[/?#]|$)/i.test(url);
 }
 
+function setCount(id, value) {
+  const node = $(id);
+  if (node.textContent === String(value)) return;
+  if (node.textContent && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    node.animate([{ opacity: .5, transform: "translateY(2px)" }, { opacity: 1, transform: "none" }], 180);
+  }
+  node.textContent = String(value);
+}
+
 function render(state = {}) {
   if (!waitingForReload && state.reloadPending) reloadStarted = Date.now();
   waitingForReload = Boolean(state.reloadPending);
   const phase = state.phase || "idle";
-  const [phaseTitle, dotClass] = PHASE_UI[phase] || PHASE_UI.idle;
-  const title = state.codeEntryRequired && ["success", "already_done"].includes(phase) ? "Code-Eingabe offen" : phaseTitle;
-  const isRunning = phase === "running" || phase === "scanning";
+  const busy = phase === "running" || phase === "scanning";
+  const switchFocus = (busy && [$("startButton"), $("retryButton")].includes(document.activeElement)) ||
+    (!busy && document.activeElement === $("cancelButton"));
+  const completed = phase === "success" || phase === "already_done";
+  const retry = !busy && !waitingForReload && !state.needsLogin && state.retryCount > 0;
+  const [phaseTitle, tone] = PHASE_UI[phase] || PHASE_UI.idle;
+  const active = state.pageActivatedTotal ?? state.alreadyActivated ?? 0;
+  const open = state.pageInactiveTotal ?? state.remaining ?? 0;
+  const added = state.activated || 0;
+  const failed = state.failed || 0;
+  const clickErrors = state.clickErrors || 0;
+  const target = Math.max(state.activationTarget || 0, added + open);
+  const run = busy || (phase !== "idle" && target > 0 && phase !== "already_done");
+  const numerator = run ? added : active;
+  const total = run ? target : active + open;
+  const percentage = total ? Math.min(100, Math.round(100 * numerator / total)) : 0;
+  const processed = added + failed;
+  const elapsed = Date.now() - state.startedAt;
+  const eta = processed && elapsed >= 1500 ? Math.ceil(elapsed / 1000 * (target - processed) / processed) : 0;
 
-  // Keep the primary status calm while a run is active. The controller may emit
-  // detailed batch messages several times per second; showing each one made
-  // the popup feel jumpy even though the underlying work was healthy.
-  const stableMessage = phase === "running"
-    ? "Offene Coupons werden automatisch in kleinen, sicheren Batches aktiviert."
-    : phase === "scanning"
-      ? "Die PAYBACK-Seite wird nach offenen Coupons durchsucht."
-      : (state.message || "Bereit.");
-
-  $("statusTitle").textContent = title;
-  $("statusMessage").textContent = stableMessage;
-  $("statusDot").className = `dot ${dotClass}`;
-  $("statusCard").classList.toggle("is-running", isRunning);
-
-  const progress = Number(state.progress || 0);
-  $("progressBar").style.width = `${Math.max(0, Math.min(100, progress))}%`;
-  $("progressLabel").textContent = `${progress} %`;
-  $("remainingLabel").textContent = `${Number(state.remaining || 0)} offen`;
-
-  const activeTotal = Number(state.pageActivatedTotal ?? state.alreadyActivated ?? 0);
-  const inactiveTotal = Number(state.pageInactiveTotal ?? state.remaining ?? 0);
-  const activatedThisRun = Number(state.activated || 0);
-  const failedThisRun = Number(state.failed || 0);
-  $("pageActivatedTotal").textContent = String(activeTotal);
-  $("pageInactiveTotal").textContent = String(inactiveTotal);
-  $("activated").textContent = String(activatedThisRun);
-  $("failed").textContent = String(failedThisRun);
-
-  const target = Math.max(
-    Number(state.activationTarget || 0),
-    activatedThisRun + inactiveTotal
-  );
-  const processed = target > 0
-    ? Math.min(target, activatedThisRun + failedThisRun)
-    : activatedThisRun + failedThisRun;
-  $("processedCount").textContent = target > 0 ? `${processed} / ${target}` : String(processed);
-  $("runSuccessCount").textContent = String(activatedThisRun);
-  $("runErrorCount").textContent = String(failedThisRun);
-  $("runSummary").classList.toggle("hidden", !isRunning);
-
-  const retry = !isRunning && !state.reloadPending && state.retryCount > 0;
-  $("retryButton").classList.toggle("hidden", !retry);
-  $("retryButton").disabled = !retry;
-  $("settings").disabled = isRunning || waitingForReload;
-  $("failedDetails").classList.toggle("hidden", !retry);
+  let title = phaseTitle;
+  let message = busy || phase === "idle" ? "" : state.message || "";
+  if (state.needsLogin) {
+    title = "Anmeldung erforderlich";
+    message = "Melde dich bei PAYBACK an und prüfe die Coupons erneut.";
+  } else if (state.empty) {
+    title = "Keine Coupons erkannt";
+    message = "Prüfe, ob du angemeldet bist und die Seite vollständig geladen ist.";
+  } else if (phase === "idle" && state.pageTotal === 0) {
+    title = "Noch keine Coupons sichtbar";
+    message = "Starte eine Suche, um weitere Coupons zu laden.";
+  } else if (state.codeEntryRequired && completed) {
+    title = "Code-Eingabe offen";
+  } else if (phase === "error" && failed) {
+    title = "Prüfung unvollständig";
+    const reasons = [];
+    if (clickErrors) reasons.push(`${clickErrors} Klick${clickErrors === 1 ? "" : "s"} fehlgeschlagen.`);
+    if (failed > clickErrors) reasons.push(`Für ${failed - clickErrors} Coupon${failed - clickErrors === 1 ? "" : "s"} fehlt die Bestätigung.`);
+    message = reasons.join(" ");
+  } else if (completed && !/fehlgeschlagen|gestoppt/i.test(message)) {
+    message = "";
+  }
+  if ($("statusTitle").textContent !== title) $("statusTitle").textContent = title;
+  $("statusDot").className = tone;
+  $("statusMessage").textContent = message;
+  $("statusMessage").hidden = !message || Boolean(retry && failed);
+  $("runHint").textContent = phase === "running" && eta > 0 ? `ca. ${eta} Sek.` : "";
+  $("numbers").hidden = !total || Boolean(state.needsLogin || state.empty);
+  setCount("amount", numerator);
+  $("denominator").textContent = `von ${total} ${run ? "bestätigt" : "aktiviert"}`;
+  $("track").setAttribute("aria-label", run ? "Bestätigt in diesem Lauf" : "Aktivierte Coupons");
+  $("track").setAttribute("aria-valuenow", percentage);
+  $("progressLabel").textContent = `${percentage} %`;
+  $("progressBar").style.width = `${percentage}%`;
+  setCount("remaining", open);
+  setCount("activated", run ? Math.max(active, added) : added);
+  $("activeLabel").textContent = run ? "aktiv gesamt" : "neu";
+  setCount("failed", failed);
+  $("pending").classList.toggle("warning", failed > 0);
+  $("failedDetails").hidden = !retry;
   if (retry) {
+    $("failureSummary").textContent = failed ? message : "Betroffene Coupons";
     $("failedList").replaceChildren(...(state.failedLabels || []).map(label => {
       const row = document.createElement("li");
       row.textContent = label;
       return row;
     }));
   }
-  const elapsed = Date.now() - state.startedAt;
-  const eta = processed ? Math.ceil(elapsed / 1000 * (target - processed) / processed) : 0;
-  const hint = phase === "running" && processed > 0 && eta > 0 && elapsed >= 1500
-    ? `Geschätzte Restzeit ca. ${eta} Sek.` : "";
-  $("runHint").textContent = hint;
-  $("runHint").classList.toggle("hidden", !hint);
-  $("startButton").disabled = !supported || isRunning || Boolean(state.reloadPending);
-  $("startButton").textContent = state.reloadPending
-    ? "Seite wird neu geladen …"
-    : ["success", "already_done", "cancelled", "error"].includes(phase)
-    ? "Erneut prüfen"
-    : "Coupons aktivieren";
-  $("cancelButton").classList.toggle("hidden", !isRunning);
+  $("settings").disabled = busy || waitingForReload;
+  $("saveHint").textContent = busy || waitingForReload
+    ? "Du kannst die Auswahl nach dem Lauf ändern."
+    : "Die Auswahl wird in Firefox gespeichert und gilt ab dem nächsten Start.";
+  $("retryButton").hidden = !retry;
+  $("retryButton").disabled = !retry;
+  if (retry) $("retryButton").textContent = `${state.retryCount} Coupon${state.retryCount === 1 ? "" : "s"} erneut aktivieren`;
+  $("startButton").hidden = busy;
+  $("startButton").className = retry ? "link" : "primary";
+  $("startButton").disabled = !supported || busy || waitingForReload;
+  $("startButton").textContent = waitingForReload ? "Seite wird neu geladen …"
+    : retry ? "Alle erneut prüfen"
+    : phase !== "idle" || state.needsLogin ? "Erneut prüfen"
+    : open && $("participation").checked ? `${open} Coupon${open === 1 ? "" : "s"} aktivieren`
+    : state.pageTotal === 0 ? "Coupons suchen" : "Coupons aktivieren";
+  $("cancelButton").hidden = !busy;
+  $("cancelButton").disabled = Boolean(state.stopping);
+  if (switchFocus) $(busy ? "cancelButton" : retry ? "retryButton" : "startButton").focus();
+  $("cancelButton").textContent = state.stopping ? "Wird gestoppt …" : phase === "scanning" ? "Suche stoppen" : "Aktivierung stoppen";
 }
 
 async function sendToTab(type) {
@@ -178,9 +233,7 @@ async function refreshStatus() {
       if (Date.now() - reloadStarted < 15000) return;
       waitingForReload = false;
     }
-    $("statusTitle").textContent = "Verbindung fehlgeschlagen";
-    $("statusMessage").textContent = "Die PAYBACK-Seite konnte nicht angesprochen werden. Lade den Tab einmal neu und versuche es erneut.";
-    $("statusDot").className = "dot error";
+    render({ phase: "error", message: "Verbindung fehlgeschlagen. Lade die PAYBACK-Seite neu." });
     $("startButton").disabled = true;
   } finally {
     refreshing = false;
@@ -207,8 +260,13 @@ async function init() {
   supported = Boolean(tab && isPaybackUrl(tab.url || ""));
 
   $("startButton").disabled = true;
-  $("unsupported").classList.toggle("hidden", supported);
-  $("statusCard").classList.toggle("hidden", !supported);
+  if (!supported) {
+    $("actions").hidden = true;
+    $("statusTitle").textContent = "Couponseite öffnen";
+    $("statusMessage").textContent = "Öffne die PAYBACK-Couponseite und melde dich dort an.";
+    $("statusMessage").hidden = false;
+    $("couponPageButton").className = "primary";
+  }
   try {
     const { settings, lastRun } = await browser.storage.local.get(["settings", "lastRun"]);
     for (const id of optionIds) $(id).checked = settings?.[id] !== false;

@@ -30,6 +30,8 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
       this.text = "";
       this.scrollHeight = 2000;
     }
+    attachShadow() { return this.shadow = new Element("shadow"); }
+    addEventListener(name, callback) { this[name + "Handler"] = callback; }
     get textContent() { return [this.text, ...this.children.map((child) => child.textContent)].join(" "); }
     set textContent(value) { this.text = String(value); this.children = []; }
     get innerText() { return this.textContent; }
@@ -108,6 +110,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
   const storage = {};
   const fixture = {
     storage, scans: 0,
+    overlay: () => root.children.find(node => node.id === "payback-coupon-activator-overlay")?.shadow,
     card, clicks, scrolls, reloads, reloadTimers,
     advance(ms) { now += ms; },
     create: (tag) => new Element(tag),
@@ -160,7 +163,7 @@ test("stale Nicht aktiviert (187): clicks code entry once and finishes all 186 a
   assert.equal(result.progress, 100);
   assert.equal(result.codeEntryRequired, 1);
   assert.equal(result.codeEntryClicked, 1);
-  assert.match(result.message, /1 Angebot zur Code-Eingabe einmal angeklickt/);
+  assert.match(result.message, /1 Coupon zur Code-Eingabe einmal angeklickt/);
   assert.equal(fixture.clicks.filter((button) => button === manual).length, 1);
   assert.equal(fixture.scrolls.length, 0);
   assert.equal((await fixture.send("PAYBACK_GET_STATUS")).remaining, 0);
@@ -600,4 +603,30 @@ test("participation stays opt-in for a filtered run even with a conflicting aria
 test("filtered run does not report unknown missing cards as complete", async () => {
   const p = page({ inactive: 2 });
   assert.equal((await p.send("PAYBACK_START", { participation: false })).phase, "error");
+});
+
+test("overlay collapse, expand and stop use the current run", async () => {
+  const p = page({ inactive: 2 });
+  p.card("Aktivieren");
+  p.card("Aktivieren");
+  const pending = p.send("PAYBACK_START");
+  const [toggle, stop] = p.overlay().querySelectorAll("button");
+  toggle.clickHandler();
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  toggle.clickHandler();
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  stop.clickHandler();
+  assert.equal((await pending).phase, "cancelled");
+  assert.equal(p.clicks.length, 0);
+  assert.equal(stop.hidden, true);
+  assert.equal(p.reloadTimers.size, 0);
+});
+
+test("failed click and unconfirmed activation are distinguishable in popup data", async () => {
+  const p = page({ inactive: 2 });
+  p.card("Aktivieren").onClick = () => { throw new Error("click"); };
+  p.card("Aktivieren", { succeeds: false });
+  const result = await p.send("PAYBACK_START");
+  assert.equal(result.failed, 2);
+  assert.equal(result.clickErrors, 1);
 });

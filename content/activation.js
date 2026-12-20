@@ -43,6 +43,7 @@ window.paybackModules.activation = ({
         button.click();
         clicked.push(candidate);
       } catch (error) {
+        candidate.clickError = true;
         failures.set(button, candidate);
         console.warn("Coupon-Aktivierung fehlgeschlagen:", error);
         if (!retry) updateState({ failed: state.failed + 1 });

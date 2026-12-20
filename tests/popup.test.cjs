@@ -15,6 +15,7 @@ async function popup(initialState, url = "https://www.payback.de/coupons", store
     state: initialState, loading: false, polls, messages: [], stored,
     element(id) {
       if (!elements.has(id)) elements.set(id, {
+        setAttribute(name, val) { this[name] = String(val); }, focus() { fixture.focus = id; }, replaceChildren(...rows) { this.rows = rows; },
         style: {}, classList: { toggle() {} }, addEventListener(type, cb) { this[type] = cb; }, textContent: ""
       });
       return elements.get(id);
@@ -24,13 +25,13 @@ async function popup(initialState, url = "https://www.payback.de/coupons", store
     }
   };
   vm.runInNewContext(source, {
-    document: { getElementById: (id) => fixture.element(id) },
-    window: { addEventListener() {} },
+    document: { createElement: () => ({}), getElementById: (id) => fixture.element(id) },
+    window: { matchMedia: () => ({ matches: false }), addEventListener(type, cb) { fixture[type] = cb; } },
     setInterval(callback) { const id = ++timerId; polls.set(id, callback); return id; },
     clearInterval: (id) => polls.delete(id),
     browser: {
       runtime: { onMessage: { addListener(cb) { fixture.progress = cb; } } },
-      storage: { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) },
+      storage: { local: { get: async () => stored, remove: async key => delete stored[key], set: async patch => Object.assign(stored, patch) },
         onChanged: { addListener(cb) { fixture.change = cb; } } },
       tabs: {
         query: async () => [{ id: 42, url }],
@@ -113,4 +114,54 @@ test("last result remains separate from fresh counters", async () => {
   const fixture = await popup({ phase: "idle" }, undefined, { lastRun });
   assert.match(fixture.element("lastResult").textContent, /9 neu aktiviert/);
   assert.equal(fixture.element("activated").textContent, "0");
+});
+
+test("overview and run show the corresponding denominator and single action", async () => {
+  const p = await popup({ phase: "idle", pageActivatedTotal: 411, pageInactiveTotal: 16 });
+  assert.equal(p.element("track")["aria-valuenow"], "96");
+  assert.equal(p.element("startButton").textContent, "16 Coupons aktivieren");
+  p.progress({ type: "PAYBACK_PROGRESS", state: {
+    phase: "running", pageActivatedTotal: 415, activated: 4, activationTarget: 16, remaining: 12
+  } }, { tab: { id: 42 } });
+  assert.equal(p.element("track")["aria-valuenow"], "25");
+  assert.equal(p.element("startButton").hidden, true);
+  assert.equal(p.element("cancelButton").hidden, false);
+  assert.equal(p.element("activated").textContent, "415");
+  await p.element("cancelButton").click();
+  assert.equal(p.messages.at(-1).type, "PAYBACK_CANCEL");
+});
+
+test("settings return focus and clearing history leaves preferences alone", async () => {
+  const p = await popup({ phase: "idle" }, undefined, {
+    settings: { openCodes: false }, lastRun: { time: 100, phase: "success", activated: 3 }
+  });
+  p.element("preferences").click();
+  assert.equal(p.element("home").hidden, true);
+  assert.equal(p.focus, "goBack");
+  p.keydown({ key: "Escape", preventDefault() {} });
+  assert.equal(p.element("options").hidden, true);
+  assert.equal(p.focus, "preferences");
+  await p.element("clearLast").click();
+  assert.equal(p.element("lastRun").hidden, true);
+  assert.deepEqual(p.stored, { settings: { openCodes: false } });
+});
+
+test("retry view distinguishes click errors and missing confirmations", async () => {
+  const p = await popup({ phase: "error", failed: 2, retryCount: 2, clickErrors: 1,
+    remaining: 2, failedLabels: ["A", "B"] });
+  assert.match(p.element("failureSummary").textContent, /1 Klick fehlgeschlagen.*1 Coupon fehlt/);
+  assert.equal(p.element("retryButton").textContent, "2 Coupons erneut aktivieren");
+  assert.equal(p.element("failedList").rows.length, 2);
+  assert.equal(p.element("retryButton").hidden, false);
+  await p.element("retryButton").click();
+  assert.equal(p.messages.at(-1).type, "PAYBACK_RETRY");
+});
+
+test("login and empty results have distinct guidance without misleading counts", async () => {
+  const login = await popup({ phase: "idle", needsLogin: true, pageTotal: 0 });
+  assert.equal(login.element("statusTitle").textContent, "Anmeldung erforderlich");
+  assert.equal(login.element("numbers").hidden, true);
+  const empty = await popup({ phase: "error", empty: true });
+  assert.equal(empty.element("statusTitle").textContent, "Keine Coupons erkannt");
+  assert.equal(empty.element("numbers").hidden, true);
 });

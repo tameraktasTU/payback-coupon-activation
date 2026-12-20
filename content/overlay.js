@@ -1,159 +1,120 @@
 window.paybackModules ??= {};
-window.paybackModules.overlay = (state) => {
-  let overlay = null;
-  let view = null;
-  let cleanup;
+window.paybackModules.overlay = (state, requestStop) => {
+  let host, view, cleanup;
 
   function dismissLater() {
     clearTimeout(cleanup);
     cleanup = setTimeout(() => {
       if (["running", "scanning"].includes(state.phase)) return;
-      overlay?.remove();
-      overlay = view = null;
+      host?.remove();
+      host = view = null;
     }, 6500);
   }
 
-  function ensureOverlay() {
-    if (overlay && document.contains(overlay)) return overlay;
-
-    overlay = document.createElement("div");
-    overlay.id = "payback-coupon-activator-overlay";
-    Object.assign(overlay.style, {
-      position: "fixed",
-      top: "18px",
-      right: "18px",
-      width: "320px",
-      zIndex: "2147483647",
-      padding: "14px",
-      borderRadius: "14px",
-      background: "rgba(17,24,39,.96)",
-      color: "#fff",
-      font: "13px/1.4 system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif",
-      boxShadow: "0 16px 40px rgba(0,0,0,.30)",
-      backdropFilter: "blur(8px)"
+  function build() {
+    host = document.createElement("div");
+    host.id = "payback-coupon-activator-overlay";
+    // Keep page styles and coupon selectors away from the extension controls.
+    const root = host.attachShadow({ mode: "closed" });
+    const create = (tag, text = "") => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    const style = create("style", `
+      :host { all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483647;
+        max-width: calc(100vw - 24px); color-scheme: light dark; }
+      section { box-sizing: border-box; width: min(292px, 100vw - 24px); padding: 8px 12px;
+        border: 1px solid #d5e0f2; border-radius: 14px; background: white; color: #122347;
+        font: 13px/1.4 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+        box-shadow: 0 6px 26px #0e234630; }
+      section.mini { width: auto; }
+      header, footer { display: flex; align-items: center; gap: 8px; }
+      header::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #347aff; }
+      strong { font-size: 14px; }
+      b, button { margin-left: auto; }
+      button { font: inherit; font-weight: 650; color: #1056d6; background: none; border: 0;
+        cursor: pointer; min-width: 34px; min-height: 34px; padding: 4px; border-radius: 7px; }
+      button:hover { background: #edf4ff; }
+      button:focus-visible { outline: 2px solid currentColor; }
+      header button { margin: 0 -6px 0 0; font-size: 20px; }
+      footer { color: #506180; overflow-wrap: anywhere; }
+      footer button { white-space: nowrap; }
+      button:disabled { opacity: .7; }
+      .rail { margin: 6px 0; height: 6px; border-radius: 5px; background: #d7e4f8; overflow: hidden; }
+      .fill { height: 100%; background: #1056d6; border-radius: inherit; }
+      @media (prefers-reduced-motion: no-preference) { .fill { transition: width .32s ease; } }
+      @media (prefers-color-scheme: dark) {
+        section { background: #101827; border-color: #425a7d; color: #f3f7ff; }
+        footer { color: #b6c5dc; }
+        .rail, button:hover { background: #253957; }
+        .fill { background: #91bbff; }
+        button { color: #91bbff; }
+      }
+      @media (pointer: coarse) { button { min-width: 44px; min-height: 44px; } }
+    `);
+    const panel = create("section");
+    panel.setAttribute("aria-label", "PAYBACK Coupons");
+    const header = create("header");
+    const title = create("strong");
+    title.setAttribute("role", "status");
+    const percent = create("b");
+    const toggle = create("button");
+    const body = create("div");
+    const track = create("div");
+    track.className = "rail";
+    const fill = create("div");
+    fill.className = "fill";
+    track.append(fill);
+    const footer = create("footer");
+    const message = create("span");
+    const stop = create("button", "Stoppen");
+    stop.addEventListener("click", () => {
+      stop.disabled = true;
+      stop.textContent = "Stoppe …";
+      requestStop();
     });
-    document.documentElement.appendChild(overlay);
-    return overlay;
-  }
-
-  function setStyles(element, styles) {
-    Object.assign(element.style, styles);
-    return element;
-  }
-
-  function makeTextElement(tagName, text, styles = {}) {
-    const element = document.createElement(tagName);
-    element.textContent = String(text ?? "");
-    setStyles(element, styles);
-    return element;
-  }
-
-  function makeStat(value, label) {
-    const wrapper = document.createElement("div");
-    wrapper.append(
-      makeTextElement("b", value, {
-        display: "block",
-        fontSize: "15px"
-      }),
-      makeTextElement("span", label, {
-        color: "#9ca3af",
-        fontSize: "11px"
-      })
-    );
-    return wrapper;
+    function collapse(mini) {
+      body.hidden = mini;
+      panel.className = mini ? "mini" : "";
+      toggle.textContent = mini ? "+" : "−";
+      toggle.setAttribute("aria-label", mini ? "Fortschritt anzeigen" : "Fortschritt minimieren");
+      toggle.setAttribute("aria-expanded", String(!mini));
+    }
+    collapse(false);
+    toggle.addEventListener("click", () => collapse(!body.hidden));
+    header.append(title, percent, toggle);
+    footer.append(message, stop);
+    body.append(track, footer);
+    panel.append(header, body);
+    root.append(style, panel);
+    document.documentElement.append(host);
+    return { title, percent, fill, message, stop, collapse, body };
   }
 
   function renderOverlay() {
     if (state.phase === "idle") return;
-    const el = ensureOverlay();
-    const statusIcon = state.phase === "error" ? "⚠" : state.phase === "cancelled" ? "⏸" : ["success", "already_done"].includes(state.phase) ? "✓" : "↻";
-    const title = state.codeEntryRequired && ["already_done", "success"].includes(state.phase) ? "Code-Eingabe offen"
-      : state.phase === "already_done" ? "Alles erledigt"
-      : state.phase === "success" ? "Fertig"
-        : state.phase === "error" ? "Fehler"
-          : state.phase === "cancelled" ? "Gestoppt"
-            : state.phase === "running" ? "Coupons werden aktiviert"
-              : "Coupons werden geprüft";
-
-    const stableOverlayMessage = state.phase === "running"
-      ? "Automatische Batch-Aktivierung läuft."
-      : state.phase === "scanning"
-        ? "Suche nach offenen Coupons …"
-        : state.message;
-
-    if (view?.root === el) {
-      view.icon.textContent = statusIcon;
-      view.title.textContent = title;
-      view.message.textContent = stableOverlayMessage;
-      view.progressFill.style.width = `${state.progress}%`;
-      view.active.textContent = state.pageActivatedTotal;
-      view.open.textContent = state.pageInactiveTotal;
-      view.added.textContent = state.activated;
-      return;
+    if (!host || !document.contains(host)) view = build();
+    const busy = ["scanning", "running"].includes(state.phase);
+    if (view.startedAt !== state.startedAt) {
+      view.startedAt = state.startedAt;
+      view.stop.disabled = false;
+      view.stop.textContent = "Stoppen";
     }
-
-    // Build the overlay only with DOM APIs. This avoids dynamic HTML parsing and
-    // keeps all state-derived values in textContent/style properties.
-    el.replaceChildren();
-
-    const header = setStyles(document.createElement("div"), {
-      display: "flex",
-      gap: "10px",
-      alignItems: "flex-start"
-    });
-    const icon = makeTextElement("div", statusIcon, {
-      fontSize: "20px",
-      lineHeight: "1"
-    });
-    const textArea = setStyles(document.createElement("div"), {
-      minWidth: "0",
-      flex: "1"
-    });
-    textArea.append(
-      makeTextElement("div", title, {
-        fontWeight: "750",
-        fontSize: "14px",
-        marginBottom: "3px"
-      }),
-      makeTextElement("div", stableOverlayMessage, {
-        color: "#d1d5db"
-      })
-    );
-    header.append(icon, textArea);
-
-    const progressTrack = setStyles(document.createElement("div"), {
-      height: "6px",
-      background: "#374151",
-      borderRadius: "99px",
-      overflow: "hidden",
-      margin: "12px 0 10px"
-    });
-    const progressFill = setStyles(document.createElement("div"), {
-      height: "100%",
-      width: `${Math.max(0, Math.min(100, Number(state.progress) || 0))}%`,
-      background: "#60a5fa",
-      transition: "width .2s ease"
-    });
-    progressTrack.appendChild(progressFill);
-
-    const stats = setStyles(document.createElement("div"), {
-      display: "grid",
-      gridTemplateColumns: "repeat(3,1fr)",
-      gap: "8px",
-      textAlign: "center"
-    });
-    stats.append(
-      makeStat(state.pageActivatedTotal ?? state.alreadyActivated ?? 0, "aktiviert gesamt"),
-      makeStat(state.pageInactiveTotal ?? state.remaining ?? 0, "nicht aktiviert"),
-      makeStat(state.activated, "neu aktiviert")
-    );
-
-    el.append(header, progressTrack, stats);
-    const [active, open, added] = stats.children;
-    view = {
-      root: el, icon, title: textArea.children[0], message: textArea.children[1], progressFill,
-      active: active.children[0], open: open.children[0], added: added.children[0]
-    };
+    if (!busy) view.collapse(false);
+    const title = busy ? (state.phase === "scanning" ? "Coupons suchen" : "Coupons aktivieren")
+      : state.phase === "error" ? "Prüfung unvollständig"
+      : state.phase === "cancelled" ? "Gestoppt"
+      : state.codeEntryRequired ? "Code-Eingabe offen" : "Fertig";
+    if (view.title.textContent !== title) view.title.textContent = title;
+    view.percent.textContent = `${state.progress} %`;
+    view.fill.style.width = `${state.progress}%`;
+    view.stop.hidden = !busy;
+    const processed = state.activated + state.failed;
+    const elapsed = Date.now() - state.startedAt;
+    const eta = processed && elapsed >= 1500 ? Math.ceil(elapsed / 1000 * (state.activationTarget - processed) / processed) : 0;
+    const counts = state.activationTarget ? `${state.activated} von ${state.activationTarget} bestätigt` : "Suche läuft …";
+    view.message.textContent = busy ? counts + (eta > 0 ? ` · ca. ${eta} Sek.` : "") : state.message;
   }
 
   return { renderOverlay, dismissLater };
