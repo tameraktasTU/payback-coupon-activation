@@ -2,6 +2,17 @@
 
 Die Einträge beschreiben die Änderungen zwischen den Paketen. Die Daten bei lokalen Versionen beziehen sich auf das Repository. Den Veröffentlichungsstand zeigt die [Versionsübersicht bei Mozilla](https://addons.mozilla.org/de/firefox/addon/payback-coupon-activation/versions/).
 
+## 2.5.2 – 21.12.2026 · Lokal
+
+- Die Erweiterung erkennt auch einen geänderten Aktivierungsstatus im HTML der Karte, ein Häkchen oder einen eingeschalteten Aktivierungsschalter. Damit kann sie die Aktivierung auch bei unbekannter Beschriftung bestätigen.
+- Weitere Einlösebuttons und Teilnahmebestätigungen werden erkannt. Ein verschwundener oder deaktivierter Button allein reicht weiterhin nicht als Bestätigung.
+
+## 2.5.1 – 21.12.2026 · Lokal
+
+- Der Wechsel zu „Online einlösen“ oder „Vor Ort einlösen“ zählt jetzt als Bestätigung der Aktivierung.
+- Die Seitenanzeige zählt Klicks sofort. Darunter steht separat, wie viele Aktivierungen PAYBACK bestätigt hat.
+- Die Erweiterung prüft verspätete Bestätigungen erneut und erkennt auch ersetzte Karten mit eindeutiger Coupon- oder Angebots-ID.
+
 ## 2.5.0 – 21.12.2026 · Lokal
 
 - Die Erweiterung verarbeitet bis zu fünf Coupons gleichzeitig. Sobald ein Platz frei wird, startet die nächste Aktivierung. Das gilt auch beim Wiederholen.

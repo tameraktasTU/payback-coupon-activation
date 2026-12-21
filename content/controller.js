@@ -7,6 +7,8 @@
     message: "Bereit.",
     found: 0,
     activated: 0,
+    clicked: 0,
+    retryTarget: null,
     alreadyActivated: 0,
     pageActivatedTotal: 0,
     pageInactiveTotal: 0,
@@ -61,10 +63,10 @@
   const cancelled = () => cancelRequested;
   const verification = modules.verification(detection);
   const { cardHasBadge } = verification;
-  const { activateQueue } = modules.activation({
+  const { activateQueue, recoverLateConfirmations } = modules.activation({
     ...detection, ...verification, checkRun, sleep, cancelled, state, failures, updateState, liveRunCounts,
     handledButtons, handledActivationKeys,
-    MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds
+    MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds, renderOverlay
   });
 
   function estimateSeconds(confirmed, remaining) {
@@ -303,6 +305,7 @@
   }
 
   async function retryFailures() {
+    recoverLateConfirmations();
     // Only reuse the exact same live control on the original card.
     const pending = [...failures.values()].filter(({ button, container, activationKey }) =>
       document.contains(button) && isVisible(button) && !isDisabled(button) &&
@@ -311,7 +314,9 @@
     );
     handledButtons.clear();
     handledActivationKeys.clear();
+    state.retryTarget = pending.length;
     await activateQueue(pending.map(({ button, container, activationKey }) => ({ button, container, activationKey })), true);
+    recoverLateConfirmations();
     const remaining = Math.max(state.remaining, failures.size, activationButtons().length);
     const incomplete = remaining > 0;
     updateState({
@@ -335,6 +340,8 @@
     }
 
     state.needsLogin = false;
+    state.clicked = 0;
+    state.retryTarget = null;
     confirmations.length = 0;
     state.empty = false;
     const previous = settings;
@@ -467,6 +474,7 @@
         checkRun(true);
 
         await processCodeEntryOffers();
+        recoverLateConfirmations();
         let queue = activationCandidates(discovered);
 
         if (!hasReliableInitialInactiveCount) {
@@ -570,6 +578,7 @@
       checkRun(true);
 
       await processCodeEntryOffers();
+      recoverLateConfirmations();
       const finalPendingButtons = activationCandidates();
       reconcileActivationTargetWithVisibleButtons(finalPendingButtons);
       const finalLiveCounts = liveRunCounts();

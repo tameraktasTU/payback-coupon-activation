@@ -51,7 +51,8 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
     querySelectorAll(selector) {
       const selectors = selector.split(",").map((part) => part.trim());
       const matches = (el, part) => {
-        if (part === "[aria-label]" || part === "[title]") return el.hasAttribute(part.slice(1, -1));
+        if (part === "*") return true;
+        if (/^\[[\w-]+\]$/.test(part)) return el.hasAttribute(part.slice(1, -1));
         if (part === '[role="button"]') return el.getAttribute("role") === "button";
         if (part.startsWith('input[type="')) return el.tagName === "INPUT" && el.getAttribute("type") === part.split('"')[1];
         if (part.startsWith('a[href*="')) return el.tagName === "A" && (el.href || "").includes(part.split('"')[1]);
@@ -524,6 +525,136 @@ test("a new badge replacing the button confirms the activation", async () => {
   assert.equal((await fixture.send("PAYBACK_START")).activated, 1);
 });
 
+for (const replacementId of ["original", "other"]) {
+  test("live confirmation after card replacement with ID " + replacementId, async () => {
+    const p = page({ inactive: 2 });
+    const first = p.card("Aktivieren");
+    first.parentElement.setAttribute("data-coupon-id", "original");
+    first.onClick = () => {
+      first.parentElement.remove();
+      p.card("Aktiviert").parentElement.setAttribute("data-coupon-id", replacementId);
+    };
+    const next = p.card("Aktivieren");
+    let live;
+    next.onClick = () => {
+      live = p.progress.at(-1);
+      next.textContent = "Aktiviert";
+    };
+    const result = await p.send("PAYBACK_START");
+    const confirmed = Number(replacementId === "original");
+    assert.equal(live.activated, confirmed);
+    assert.equal(live.remaining, 2 - confirmed);
+    assert.equal(result.failed, 1 - confirmed);
+  });
+}
+
+for (const [label, change] of [
+  ["pressed activation toggle", button => button.setAttribute("aria-pressed", "true")],
+  ["checkmark", button => { button.textContent = "✓"; }],
+  ["new accessible status", button => button.setAttribute("aria-label", "Coupon aktiviert")],
+  ["card state after button removal", button => {
+    button.parentElement.setAttribute("data-coupon-status", "active");
+    button.remove();
+  }],
+  ["disabled button with activation state", button => {
+    button.setAttribute("disabled", "");
+    button.setAttribute("data-activated", "true");
+  }],
+  ["replacement with unknown wording and activated state", button => {
+    const next = button.parentElement.appendChild(new (button.constructor)("button"));
+    next.textContent = "Zum Angebot";
+    next.setAttribute("data-state", "activated");
+    button.remove();
+  }],
+  ["participation", button => { button.textContent = "Du nimmst teil"; }],
+  ["other redemption action", button => { button.textContent = "Jetzt einlösen"; }]
+]) {
+  test("live confirmation via " + label, async () => {
+    const p = page({ inactive: 2 });
+    const first = p.card(label === "participation" ? "Jetzt teilnehmen" : "Aktivieren");
+    first.onClick = () => change(first);
+    const next = p.card("Aktivieren");
+    let live;
+    next.onClick = () => {
+      live = p.progress.at(-1);
+      next.textContent = "Aktiviert";
+    };
+    const result = await p.send("PAYBACK_START");
+    assert.equal(live.activated, 1);
+    assert.equal(live.remaining, 1);
+    assert.equal(result.activated, 2);
+    assert.equal(result.phase, "success");
+    assert.equal(p.clicks.length, 2);
+  });
+}
+
+for (const [label, change] of [
+  ["busy toggle", button => {
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-pressed", "true");
+  }],
+  ["unrelated favourite toggle", button => {
+    button.parentElement.appendChild(new (button.constructor)("button")).setAttribute("aria-pressed", "true");
+  }],
+  ["loading", button => { button.textContent = "Wird aktiviert …"; }],
+  ["negative status", button => { button.textContent = "Nicht aktiviert"; }],
+  ["retry action", button => { button.textContent = "Erneut versuchen"; }]
+]) {
+  test("no automatic reload or confirmation for " + label, async () => {
+    const p = page({ inactive: 1 });
+    const button = p.card("Aktivieren");
+    button.onClick = () => change(button);
+    const result = await p.send("PAYBACK_START");
+    assert.equal(result.activated, 0);
+    assert.equal(result.failed, 1);
+    assert.equal(p.reloadTimers.size, 0);
+  });
+}
+
+test("60 coupons switching to redemption actions count live without clicking the actions", async () => {
+  const p = page({ inactive: 60, active: 12 });
+  const readings = [];
+  for (let i = 0; i < 60; i++) {
+    const button = p.card("Aktivieren", { aria: "Coupon aktivieren" });
+    button.onClick = () => {
+      readings.push(p.overlay().querySelector("span").textContent.split(" · ")[0]);
+      if (i % 2) {
+        const link = p.create("a");
+        link.textContent = "Vor Ort einlösen";
+        button.parentElement.replaceChildren(link);
+      } else {
+        button.textContent = "Online einlösen";
+      }
+    };
+  }
+  const result = await p.send("PAYBACK_START");
+  assert.deepEqual(readings, Array.from({ length: 60 }, (_, i) => `${i} von 60 bestätigt`));
+  assert.equal(result.activated, 60);
+  assert.equal(result.pageActivatedTotal, 72);
+  assert.equal(result.remaining, 0);
+  assert.equal(result.phase, "success");
+  assert.equal(p.clicks.length, 60);
+});
+
+test("existing redemption links or stale redemption metadata cannot confirm a click", async () => {
+  const p = page({ inactive: 1 });
+  const button = p.card("Aktivieren", { succeeds: false, aria: "Online einlösen" });
+  button.parentElement.appendChild(p.create("a")).textContent = "Vor Ort einlösen";
+  const result = await p.send("PAYBACK_START");
+  assert.equal(result.activated, 0);
+  assert.equal(result.failed, 1);
+});
+
+test("a redemption button with a stale activation label is never clicked", async () => {
+  const p = page({ inactive: 1, active: 2 });
+  p.card("Online einlösen", { aria: "Aktivieren" });
+  p.card("Vor Ort einlösen", { aria: "Jetzt aktivieren" });
+  const open = p.card("Aktivieren");
+  const result = await p.send("PAYBACK_START");
+  assert.deepEqual(p.clicks, [open]);
+  assert.equal(result.activated, 1);
+});
+
 test("a pre-existing badge cannot confirm a failed click", async () => {
   const fixture = page({ inactive: 1 });
   const button = fixture.card("Aktivieren", { succeeds: false });
@@ -688,7 +819,40 @@ test("filtered run does not report unknown missing cards as complete", async () 
   assert.equal((await p.send("PAYBACK_START", { participation: false })).phase, "error");
 });
 
-test("mini counter stays live and toggles back to the current percentage", async () => {
+test("panel counts clicks during animations and recovers late visible statuses", async () => {
+  let buttons;
+  const p = page({ inactive: 60, lazy() {
+    for (const button of buttons) button.textContent = "Aktiviert";
+  } });
+  buttons = Array.from({ length: 60 }, () => p.card("Aktivieren"));
+  for (const button of buttons) button.onClick = () => { button.textContent = "…"; };
+  let reading;
+  p.onWait = () => {
+    reading = [p.overlay().querySelector("b").textContent, p.overlay().querySelector("span").textContent];
+    const observer = p.observers.keys().next().value;
+    buttons[0].textContent = "Aktiviert";
+    observer.callback();
+  };
+  const result = await p.send("PAYBACK_START");
+  assert.deepEqual(reading, ["5 / 60", "0 von 60 bestätigt"]);
+  assert.equal(result.activated, 60);
+  assert.equal(result.failed, 0);
+  assert.equal(p.clicks.length, 60);
+});
+
+test("an animated button with a coupon marker can become a custom status element", async () => {
+  const p = page({ inactive: 1 });
+  const button = p.card("Aktivieren");
+  button.className = "coupon";
+  button.onClick = () => {
+    const status = p.create("coupon-status");
+    status.textContent = "Aktiviert";
+    button.parentElement.replaceChildren(status);
+  };
+  assert.equal((await p.send("PAYBACK_START")).activated, 1);
+});
+
+test("mini and expanded counters show live clicks and finish with the confirmed percentage", async () => {
   const p = page({ inactive: 4 });
   const readings = [];
   for (let i = 0; i < 4; i++) {
@@ -709,7 +873,7 @@ test("mini counter stays live and toggles back to the current percentage", async
   const run = p.send("PAYBACK_START");
   p.overlay().querySelector("button").clickHandler();
   await run;
-  assert.deepEqual(readings, ["0 / 4", "1 / 4", "2 / 4", "50 %", "2 / 4", "3 / 4"]);
+  assert.deepEqual(readings, ["0 / 4 Klicks", "1 / 4 Klicks", "2 / 4 Klicks", "2 / 4", "2 / 4 Klicks", "3 / 4 Klicks"]);
   assert.equal(p.overlay().querySelector("b").textContent, "100 %");
 });
 

@@ -2,8 +2,23 @@ window.paybackModules ??= {};
 window.paybackModules.activation = ({
   state, failures, checkRun, sleep, updateState, liveRunCounts, cancelled, handledButtons, handledActivationKeys,
   isVisible, isDisabled, isActivationButton, activationKeyFor, couponContainerFor, cardHasBadge, isConfirmed,
-  MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds
+  MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds, cardIdentity, renderOverlay
 }) => {
+  function recoverLateConfirmations() {
+    let activated = state.activated;
+    for (const [button, candidate] of failures) {
+      if (candidate.clickError || !isConfirmed(candidate)) continue;
+      failures.delete(button);
+      activated++;
+    }
+    if (activated === state.activated) return;
+    const counts = liveRunCounts(activated);
+    updateState({
+      activated, failed: failures.size, pageActivatedTotal: counts.activeTotal,
+      pageInactiveTotal: counts.remaining, remaining: counts.remaining, pageTotal: counts.total
+    });
+  }
+
   async function activateQueue(candidates, retry = false) {
     if (!candidates.length) return 0;
 
@@ -70,7 +85,11 @@ window.paybackModules.activation = ({
       handledButtons.add(button);
       handledActivationKeys.add(candidate.activationKey);
       candidate.label = (container.innerText || "").replace(/\s+/g, " ").trim().slice(0, 100);
-      candidate.hadBadge = cardHasBadge(container, button);
+      // Some activation buttons carry a coupon marker themselves. Watch the
+      // enclosing card too, so replacing that button doesn't lose the badge.
+      candidate.card = container === button ? couponContainerFor(button.parentElement) || container : container;
+      candidate.identity = cardIdentity(candidate.card);
+      candidate.hadBadge = cardHasBadge(candidate.card, button);
       if (retry && (candidate.hadBadge || failures.get(button)?.activationKey !== candidate.activationKey ||
           failures.get(button)?.container !== container)) return;
       try {
@@ -84,6 +103,8 @@ window.paybackModules.activation = ({
       }
 
       clicked += 1;
+      state.clicked += 1;
+      renderOverlay();
       candidate.deadline = Date.now() + 4200;
       candidate.dirty = true;
       pending.add(candidate);
@@ -92,7 +113,7 @@ window.paybackModules.activation = ({
           candidate.dirty = true;
           wake?.();
         });
-        candidate.observer.observe(container, {
+        candidate.observer.observe(candidate.card, {
           subtree: true, childList: true, characterData: true, attributes: true
         });
       }
@@ -100,8 +121,13 @@ window.paybackModules.activation = ({
 
     let index = 0;
     let nextClick = 0;
+    let nextRecovery = Date.now() + 1000;
     try {
       while (index < candidates.length || pending.size) {
+        if (!retry && failures.size && Date.now() >= nextRecovery) {
+          recoverLateConfirmations();
+          nextRecovery = Date.now() + 1000;
+        }
         checkPending();
         if (cancelled()) break;
         const canClick = index < candidates.length && pending.size < MAX_IN_FLIGHT;
@@ -124,5 +150,5 @@ window.paybackModules.activation = ({
     }
   }
 
-  return { activateQueue };
+  return { activateQueue, recoverLateConfirmations };
 };

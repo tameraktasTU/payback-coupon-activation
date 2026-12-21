@@ -2,6 +2,10 @@ window.paybackModules ??= {};
 window.paybackModules.overlay = (state, requestStop) => {
   let host, view, cleanup;
 
+  function showClicks() {
+    return state.phase === "running" || (state.phase === "scanning" && state.clicked > 0);
+  }
+
   function dismissLater() {
     clearTimeout(cleanup);
     cleanup = setTimeout(() => {
@@ -43,13 +47,16 @@ window.paybackModules.overlay = (state, requestStop) => {
       footer { color: #506180; overflow-wrap: anywhere; }
       footer button { white-space: nowrap; }
       button:disabled { opacity: .7; }
-      .rail { margin: 6px 0; height: 6px; border-radius: 5px; background: #d7e4f8; overflow: hidden; }
+      .rail { display: grid; margin: 6px 0; height: 6px; border-radius: 5px; background: #d7e4f8; overflow: hidden; }
+      .rail > div { grid-area: 1 / 1; }
+      .attempts { background: #85afff; }
       .fill { height: 100%; background: #1056d6; border-radius: inherit; }
       @media (prefers-reduced-motion: no-preference) { .fill { transition: width .32s ease; } }
       @media (prefers-color-scheme: dark) {
         section { background: #101827; border-color: #425a7d; color: #f3f7ff; }
         footer { color: #b6c5dc; }
         .rail, button:hover { background: #253957; }
+        .attempts { background: #486da5; }
         .fill { background: #91bbff; }
         button { color: #91bbff; }
       }
@@ -70,7 +77,9 @@ window.paybackModules.overlay = (state, requestStop) => {
     track.className = "rail";
     const fill = create("div");
     fill.className = "fill";
-    track.append(fill);
+    const attempts = create("div");
+    attempts.className = "attempts";
+    track.append(attempts, fill);
     const footer = create("footer");
     const message = create("span");
     const stop = create("button", "Stoppen");
@@ -80,9 +89,14 @@ window.paybackModules.overlay = (state, requestStop) => {
       requestStop();
     });
     function updateCounter() {
-      counter.textContent = body.hidden
-        ? state.activationTarget ? `${state.activated} / ${state.activationTarget}` : "Suche …"
-        : `${state.progress} %`;
+      const target = state.retryTarget ?? state.activationTarget;
+      if (showClicks() && target) {
+        counter.textContent = `${state.clicked} / ${target}` + (body.hidden ? " Klicks" : "");
+      } else {
+        counter.textContent = body.hidden && !state.activationTarget ? "Suche …" : `${state.progress} %`;
+      }
+      attempts.style.width = showClicks() && state.activationTarget && state.retryTarget === null
+        ? `${100 * state.clicked / state.activationTarget}%` : "0%";
     }
     function collapse(mini) {
       body.hidden = mini;
@@ -113,7 +127,7 @@ window.paybackModules.overlay = (state, requestStop) => {
       view.stop.textContent = "Stoppen";
     }
     if (!busy) view.collapse(false);
-    const title = busy ? (state.phase === "scanning" ? "Coupons suchen" : "Coupons aktivieren")
+    const title = busy ? (showClicks() ? "Angeklickt" : "Coupons suchen")
       : state.phase === "error" ? "Prüfung unvollständig"
       : state.phase === "cancelled" ? "Gestoppt"
       : state.codeEntryRequired ? "Code-Eingabe offen" : "Fertig";

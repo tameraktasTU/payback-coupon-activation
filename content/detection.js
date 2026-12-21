@@ -123,7 +123,27 @@ window.paybackModules.detection = (getSettings) => {
       isVisible(el) && isCouponContext(el));
   }
 
+  function hasActivatedState(el) {
+    return el.getAttribute("data-activated") === "true" ||
+      el.getAttribute("data-coupon-activated") === "true" ||
+      /^(?:active|activated)$/i.test(el.getAttribute("data-coupon-status") || "") ||
+      /^(?:activated|aktiviert)$/i.test(el.getAttribute("data-state") || "") ||
+      /^(?:activated|aktiviert)$/i.test(el.getAttribute("data-status") || "");
+  }
+
+  function hasCompletionLabel(el) {
+    // After activation PAYBACK can reuse the button with a stale aria-label.
+    // Prefer rendered text and ignore hidden animation text in textContent.
+    const label = normalize(el instanceof HTMLInputElement ? el.value : el.innerText) ||
+      normalize(el.getAttribute("aria-label") || el.getAttribute("title"));
+    return /^(?:(?:online|vor ort|jetzt|coupon|im markt|in der filiale|in der app)\s+)?einlösen[.!]?$/.test(label) ||
+      /^(?:✓\s*)?(?:coupon\s+)?(?:(?:bereits|erfolgreich)\s+)?(?:aktiviert|teilgenommen)(?:\s*[✓✔])?[.!]?$/.test(label) ||
+      /^(?:du nimmst teil|teilnahme bestätigt)[.!]?$/.test(label);
+  }
+
   function isActivationButton(el) {
+    if (isActivatedIndicator(el) || el.getAttribute("aria-pressed") === "true" ||
+        /^[✓✔]$/.test(el.innerText.trim())) return false;
     const labels = textCandidates(el);
     if (labels.some(participationLabel)) {
       return getSettings().participation !== false && isCouponContext(el);
@@ -135,13 +155,9 @@ window.paybackModules.detection = (getSettings) => {
   }
 
   function isActivatedIndicator(el) {
-    return textCandidates(el).some((text) => {
-      if (text.length > 90 || text.includes("nicht aktiviert")) return false;
-      return text === "aktiviert" ||
-        text === "coupon aktiviert" ||
-        text === "bereits aktiviert" ||
-        /^(?:✓\s*)?(?:coupon\s+)?(?:bereits\s+)?aktiviert(?:\s*[✓✔])?[.!]?$/.test(text);
-    });
+    return hasActivatedState(el) || hasCompletionLabel(el) ||
+      [el.getAttribute("aria-label"), el.getAttribute("title")].some(value =>
+        /^(?:✓\s*)?(?:coupon\s+)?(?:(?:bereits|erfolgreich)\s+)?aktiviert(?:\s*[✓✔])?[.!]?$/.test(normalize(value)));
   }
 
   function interactiveElements() {
@@ -152,7 +168,7 @@ window.paybackModules.detection = (getSettings) => {
   // some versions of the coupon overview. Looking only at buttons therefore
   // misses already activated coupons and makes the scanner scroll forever.
   function statusElements() {
-    return [...document.querySelectorAll('button, [role="button"], span, p, div, strong, em, small')];
+    return [...document.querySelectorAll('button, a, [role="button"], span, p, div, strong, em, small')];
   }
 
   function activationControls() {
@@ -259,6 +275,6 @@ window.paybackModules.detection = (getSettings) => {
   }
 
   return { hasParticipationOffer, isVisible, isDisabled, onCouponPage, loginRequired, couponContainerFor,
-    isCodeEntryButton, codeEntryControls, codeEntryKeyFor, isActivationButton, isActivatedIndicator,
+    isCodeEntryButton, codeEntryControls, codeEntryKeyFor, isActivationButton, isActivatedIndicator, hasActivatedState,
     activationControls, activationButtons, activatedSignatures, activationKeyFor, parseLocalizedCount };
 };

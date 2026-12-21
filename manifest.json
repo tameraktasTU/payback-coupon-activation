@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PAYBACK Coupon Activation",
-  "version": "2.5.0",
+  "version": "2.5.2",
   "description": "Aktiviert bis zu fünf PAYBACK Coupons gleichzeitig, erkennt „Jetzt teilnehmen“ und zeigt jede bestätigte Aktivierung live an.",
   "host_permissions": [
     "https://www.payback.de/*",
