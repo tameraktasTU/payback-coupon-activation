@@ -18,6 +18,7 @@
     codeEntryClicked: 0,
     remaining: 0,
     progress: 0,
+    etaSeconds: 0,
     reloadPending: false,
     startedAt: null,
     updatedAt: Date.now()
@@ -25,6 +26,7 @@
 
   let settings = {};
   const failures = new Map();
+  const confirmations = [];
   let running = false;
   let cancelRequested = false;
   const handledButtons = new Set();
@@ -42,12 +44,8 @@
   let reloadRequested = false;
   let reloadCompletionMessage = "";
 
-  // Small parallel batches are substantially faster than activating every
-  // coupon strictly one after another, while still avoiding a burst of dozens
-  // of clicks against PAYBACK at once.
-  const ACTIVATION_BATCH_SIZE = 5;
-  const BATCH_CLICK_STAGGER_MS = 70;
-  const BATCH_PAUSE_MS = 180;
+  const MAX_IN_FLIGHT = 5;
+  const CLICK_INTERVAL_MS = 70;
   const MAX_RUN_MS = 4 * 60 * 1000;
   const RELOAD_DELAY_MS = 1500;
   const TERMINAL_PHASES = new Set(["success", "already_done", "cancelled", "error"]);
@@ -61,13 +59,23 @@
   const { pageCouponCounters, activatedTotalFromPage } = modules.counters(detection);
   const { renderOverlay, dismissLater } = modules.overlay(state, requestStop);
   const cancelled = () => cancelRequested;
-  const verification = modules.verification({ ...detection, checkRun, sleep, cancelled });
+  const verification = modules.verification(detection);
   const { cardHasBadge } = verification;
-  const { activateBatch } = modules.activation({
+  const { activateQueue } = modules.activation({
     ...detection, ...verification, checkRun, sleep, cancelled, state, failures, updateState, liveRunCounts,
     handledButtons, handledActivationKeys,
-    ACTIVATION_BATCH_SIZE, BATCH_CLICK_STAGGER_MS, BATCH_PAUSE_MS
+    MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds
   });
+
+  function estimateSeconds(confirmed, remaining) {
+    if (confirmed) {
+      confirmations.push(Date.now());
+      if (confirmations.length > 10) confirmations.shift();
+    }
+    if (confirmations.length < 4 || remaining <= 0) return 0;
+    const span = confirmations.at(-1) - confirmations[0];
+    return Math.ceil(span * remaining / (confirmations.length - 1) / 1000);
+  }
 
   function snapshot() {
     const failedLabels = running ? [] : [...failures.values()].map(({ label }, index) =>
@@ -99,6 +107,7 @@
         : ` ${count} Coupon${count === 1 ? " erfordert" : "s erfordern"} eine manuelle Code-Eingabe.`;
     }
     Object.assign(state, patch, { updatedAt: Date.now() });
+    if (state.phase !== "running" || cancelRequested || patch.startedAt != null) state.etaSeconds = 0;
     computeProgress();
     renderOverlay();
     if (notify) {
@@ -144,7 +153,7 @@
       } catch (error) {
         console.warn("Code-Eingabe konnte nicht geöffnet werden:", error);
       }
-      await sleep(BATCH_CLICK_STAGGER_MS);
+      await sleep(CLICK_INTERVAL_MS);
     }
     state.codeEntryRequired += added;
     // Opening code entry does not confirm coupon activation. These offers
@@ -181,13 +190,19 @@
     return { activeTotal, remaining, total };
   }
 
-  function unhandledVisibleActivationButtons() {
-    return activationButtons().filter((button) =>
-      !handledButtons.has(button) && !handledActivationKeys.has(activationKeyFor(button))
-    );
+  function activationCandidates(discovered) {
+    const candidates = [];
+    for (const button of activationButtons()) {
+      if (handledButtons.has(button)) continue;
+      const activationKey = activationKeyFor(button);
+      if (handledActivationKeys.has(activationKey)) continue;
+      discovered?.add(activationKey);
+      candidates.push({ button, activationKey, container: couponContainerFor(button) });
+    }
+    return candidates;
   }
 
-  function reconcileActivationTargetWithVisibleButtons(buttons = unhandledVisibleActivationButtons()) {
+  function reconcileActivationTargetWithVisibleButtons(buttons) {
     if (!buttons.length) return false;
 
     const minimumTarget = state.activated + state.failed + buttons.length;
@@ -296,12 +311,7 @@
     );
     handledButtons.clear();
     handledActivationKeys.clear();
-    const discovered = new Set();
-    for (let i = 0; i < pending.length && !cancelRequested; i += ACTIVATION_BATCH_SIZE) {
-      checkRun(true);
-      const batch = pending.slice(i, i + ACTIVATION_BATCH_SIZE);
-      await activateBatch(batch.map(item => item.button), discovered, true);
-    }
+    await activateQueue(pending.map(({ button, container, activationKey }) => ({ button, container, activationKey })), true);
     const remaining = Math.max(state.remaining, failures.size, activationButtons().length);
     const incomplete = remaining > 0;
     updateState({
@@ -325,6 +335,7 @@
     }
 
     state.needsLogin = false;
+    confirmations.length = 0;
     state.empty = false;
     const previous = settings;
     settings = {
@@ -381,7 +392,7 @@
     const originalY = window.scrollY;
     let stableBottomRounds = 0;
     let lastHeight = -1;
-    let discovered = new Set();
+    const discovered = new Set();
 
     updateState({
       phase: "scanning",
@@ -436,7 +447,7 @@
       // Fast path for the common case where every coupon is already active.
       // Previously the extension still scrolled through the whole page and
       // waited for several stable-bottom rounds before reaching this result.
-      if (hasReliableInitialInactiveCount && await confirmAllLoadedCouponsAreActivated() && !cancelRequested) {
+      if (hasReliableInitialInactiveCount && !initialTarget && await confirmAllLoadedCouponsAreActivated() && !cancelRequested) {
         const alreadyActivated = scanPreActivatedIndicators();
         updateState({
           phase: "already_done",
@@ -456,71 +467,65 @@
         checkRun(true);
 
         await processCodeEntryOffers();
-        const buttons = activationButtons();
-        const visibleKeys = buttons.map(activationKeyFor);
-        visibleKeys.forEach((key) => discovered.add(key));
-
-        let pendingButtons = buttons.filter((button, index) =>
-          !handledButtons.has(button) && !handledActivationKeys.has(visibleKeys[index]));
+        let queue = activationCandidates(discovered);
 
         if (!hasReliableInitialInactiveCount) {
           state.activationTarget = Math.max(
             state.activationTarget,
             discovered.size,
-            state.activated + state.failed + pendingButtons.length
+            state.activated + state.failed + queue.length
           );
         } else {
-          reconcileActivationTargetWithVisibleButtons(pendingButtons);
+          reconcileActivationTargetWithVisibleButtons(queue);
         }
 
-        const liveBeforeBatch = liveRunCounts();
+        const liveBeforeQueue = liveRunCounts();
         updateState({
-          phase: pendingButtons.length ? "running" : "scanning",
-          found: Math.max(state.found, discovered.size, liveBeforeBatch.total),
+          phase: queue.length ? "running" : "scanning",
+          found: Math.max(state.found, discovered.size, liveBeforeQueue.total),
           alreadyActivated: initialActivatedTotal,
-          pageActivatedTotal: liveBeforeBatch.activeTotal,
-          pageInactiveTotal: liveBeforeBatch.remaining,
-          pageTotal: liveBeforeBatch.total,
-          remaining: liveBeforeBatch.remaining,
-          message: pendingButtons.length
-            ? `${pendingButtons.length} offene Coupon${pendingButtons.length === 1 ? "" : "s"} in diesem Abschnitt gefunden.`
+          pageActivatedTotal: liveBeforeQueue.activeTotal,
+          pageInactiveTotal: liveBeforeQueue.remaining,
+          pageTotal: liveBeforeQueue.total,
+          remaining: liveBeforeQueue.remaining,
+          message: queue.length
+            ? `${queue.length} offene Coupon${queue.length === 1 ? "" : "s"} in diesem Abschnitt gefunden.`
             : "Prüfe weitere Coupons …"
         });
 
         let processedThisRound = 0;
 
-        while (pendingButtons.length && !cancelRequested) {
+        while (queue.length && !cancelRequested) {
           updateState({
             phase: "running",
             found: Math.max(state.found, discovered.size, state.pageTotal),
-            message: `Aktiviere bis zu ${Math.min(ACTIVATION_BATCH_SIZE, pendingButtons.length)} Coupons gleichzeitig …`
+            message: `Aktiviere bis zu ${Math.min(MAX_IN_FLIGHT, queue.length)} Coupons gleichzeitig …`
           });
 
           checkRun(true);
-          processedThisRound += await activateBatch(pendingButtons, discovered);
+          processedThisRound += await activateQueue(queue);
           await processCodeEntryOffers();
-          pendingButtons = unhandledVisibleActivationButtons();
-          reconcileActivationTargetWithVisibleButtons(pendingButtons);
+          queue = activationCandidates(discovered);
+          reconcileActivationTargetWithVisibleButtons(queue);
         }
 
         if (cancelRequested) break;
         checkRun(true);
-        const pendingAfterBatch = pendingButtons;
-        const liveAfterBatch = liveRunCounts();
+        const liveAfterQueue = liveRunCounts();
 
         // PAYBACK's own "Nicht aktiviert (N)" label stays unchanged until F5.
         // The extension therefore finishes from its frozen baseline + verified
         // successes. If the derived remaining count is zero and no new open
         // control is visible, there is nothing left to scan or scroll for.
         if (hasReliableInitialInactiveCount && state.failed === 0 &&
-            (liveAfterBatch.activeTotal > 0 || state.codeEntryRequired > 0) &&
-            liveAfterBatch.remaining === 0 && pendingAfterBatch.length === 0) {
+            (liveAfterQueue.activeTotal > 0 || state.codeEntryRequired > 0) &&
+            liveAfterQueue.remaining === 0 && queue.length === 0) {
           updateState({
             phase: state.activated > 0 ? "success" : "already_done",
             alreadyActivated: initialActivatedTotal,
-            pageActivatedTotal: liveAfterBatch.activeTotal,
+            pageActivatedTotal: liveAfterQueue.activeTotal,
             pageInactiveTotal: 0,
-            pageTotal: liveAfterBatch.total,
+            pageTotal: liveAfterQueue.total,
             remaining: 0,
             message: state.activated > 0
               ? `Fertig. ${state.activated} Coupon${state.activated === 1 ? "" : "s"} neu aktiviert.`
@@ -565,7 +570,7 @@
       checkRun(true);
 
       await processCodeEntryOffers();
-      const finalPendingButtons = unhandledVisibleActivationButtons();
+      const finalPendingButtons = activationCandidates();
       reconcileActivationTargetWithVisibleButtons(finalPendingButtons);
       const finalLiveCounts = liveRunCounts();
       const activatedIndicatorCount = countActivatedIndicators();

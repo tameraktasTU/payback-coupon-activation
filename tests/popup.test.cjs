@@ -123,8 +123,9 @@ test("overview and run show the corresponding denominator and single action", as
   assert.equal(p.element("track")["aria-valuenow"], "96");
   assert.equal(p.element("startButton").textContent, "16 Coupons aktivieren");
   p.progress({ type: "PAYBACK_PROGRESS", state: {
-    phase: "running", pageActivatedTotal: 415, activated: 4, activationTarget: 16, remaining: 12
+    phase: "running", pageActivatedTotal: 415, activated: 4, activationTarget: 16, remaining: 12, etaSeconds: 7
   } }, { tab: { id: 42 } });
+  assert.equal(p.element("runHint").textContent, "ca. 7 Sek.");
   assert.equal(p.element("track")["aria-valuenow"], "25");
   assert.equal(p.element("startButton").hidden, true);
   assert.equal(p.element("cancelButton").hidden, false);

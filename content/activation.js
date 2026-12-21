@@ -1,88 +1,128 @@
 window.paybackModules ??= {};
 window.paybackModules.activation = ({
   state, failures, checkRun, sleep, updateState, liveRunCounts, cancelled, handledButtons, handledActivationKeys,
-  isVisible, isDisabled, isActivationButton, activationKeyFor, couponContainerFor, cardHasBadge, verifyActivation,
-  ACTIVATION_BATCH_SIZE, BATCH_CLICK_STAGGER_MS, BATCH_PAUSE_MS
+  isVisible, isDisabled, isActivationButton, activationKeyFor, couponContainerFor, cardHasBadge, isConfirmed,
+  MAX_IN_FLIGHT, CLICK_INTERVAL_MS, estimateSeconds
 }) => {
-  async function activateBatch(buttons, discovered, retry = false) {
-    const candidates = [];
-
-    for (const button of buttons.slice(0, ACTIVATION_BATCH_SIZE)) {
-      if (cancelled()) break;
-      if (!document.contains(button) || !isVisible(button) || isDisabled(button) || !isActivationButton(button)) continue;
-      const activationKey = activationKeyFor(button);
-      if (handledButtons.has(button) || handledActivationKeys.has(activationKey)) continue;
-
-      handledButtons.add(button);
-      handledActivationKeys.add(activationKey);
-      discovered.add(activationKey);
-      candidates.push({ button, container: couponContainerFor(button), activationKey });
-    }
-
+  async function activateQueue(candidates, retry = false) {
     if (!candidates.length) return 0;
 
     candidates[0].button.scrollIntoView({ block: "center", behavior: "auto" });
     await sleep(80);
 
-    const clicked = [];
-    for (const candidate of candidates) {
-      if (cancelled()) break;
+    const pending = new Set();
+    let clicked = 0;
+
+    let wake;
+    function waitForChange(ms) {
+      return new Promise(resolve => {
+        const timer = setTimeout(resume, ms);
+        function resume() {
+          clearTimeout(timer);
+          wake = null;
+          resolve();
+        }
+        wake = resume;
+      });
+    }
+
+    function checkPending() {
+      checkRun();
+      for (const candidate of pending) {
+        if (!candidate.dirty && !cancelled() && Date.now() < candidate.nextCheck) continue;
+        candidate.dirty = false;
+        // Visibility can change without a mutation on the card itself.
+        candidate.nextCheck = Math.min(candidate.deadline, Date.now() + (candidate.observer ? 350 : 100));
+        const confirmed = isConfirmed(candidate);
+        if (!confirmed && !cancelled() && Date.now() < candidate.deadline) continue;
+        candidate.observer?.disconnect();
+        candidate.observer = null;
+        pending.delete(candidate);
+        if (confirmed) failures.delete(candidate.button);
+        else failures.set(candidate.button, candidate);
+
+        const activated = state.activated + Number(confirmed);
+        const counts = liveRunCounts(activated);
+        const remaining = retry ? candidates.length - index + pending.size : counts.remaining - failures.size;
+        updateState({
+          activated,
+          etaSeconds: estimateSeconds(confirmed, remaining),
+          failed: failures.size,
+          pageActivatedTotal: counts.activeTotal,
+          pageInactiveTotal: counts.remaining,
+          pageTotal: counts.total,
+          remaining: counts.remaining,
+          found: Math.max(state.found, counts.total)
+        });
+      }
+    }
+
+    function clickCandidate(candidate) {
       checkRun(true);
       const { button, container } = candidate;
+      if (handledButtons.has(button) || handledActivationKeys.has(candidate.activationKey)) return;
       if (!document.contains(button) || !isVisible(button) || isDisabled(button) || !isActivationButton(button) ||
           couponContainerFor(button) !== container || activationKeyFor(button) !== candidate.activationKey) {
         updateState({ skipped: state.skipped + 1 });
-        continue;
+        return;
       }
 
+      handledButtons.add(button);
+      handledActivationKeys.add(candidate.activationKey);
       candidate.label = (container.innerText || "").replace(/\s+/g, " ").trim().slice(0, 100);
       candidate.hadBadge = cardHasBadge(container, button);
       if (retry && (candidate.hadBadge || failures.get(button)?.activationKey !== candidate.activationKey ||
-          failures.get(button)?.container !== container)) continue;
+          failures.get(button)?.container !== container)) return;
       try {
         button.click();
-        clicked.push(candidate);
       } catch (error) {
         candidate.clickError = true;
         failures.set(button, candidate);
         console.warn("Coupon-Aktivierung fehlgeschlagen:", error);
-        if (!retry) updateState({ failed: state.failed + 1 });
+        updateState({ failed: failures.size });
+        return;
       }
-      await sleep(BATCH_CLICK_STAGGER_MS);
+
+      clicked += 1;
+      candidate.deadline = Date.now() + 4200;
+      candidate.dirty = true;
+      pending.add(candidate);
+      if (typeof MutationObserver !== "undefined") {
+        candidate.observer = new MutationObserver(() => {
+          candidate.dirty = true;
+          wake?.();
+        });
+        candidate.observer.observe(container, {
+          subtree: true, childList: true, characterData: true, attributes: true
+        });
+      }
     }
 
-    updateState({
-      phase: "running",
-      message: `${clicked.length} Coupon${clicked.length === 1 ? "" : "s"} werden parallel bestätigt …`
-    });
-
-    const results = await Promise.all(clicked.map(verifyActivation));
-    results.forEach((confirmed, index) => {
-      if (confirmed) failures.delete(clicked[index].button);
-      else failures.set(clicked[index].button, clicked[index]);
-    });
-    const succeeded = results.filter(Boolean).length;
-    const failed = results.length - succeeded;
-    const nextActivated = state.activated + succeeded;
-
-    await sleep(180);
-    const liveCounts = liveRunCounts(nextActivated);
-    updateState({
-      activated: nextActivated,
-      failed: retry ? failures.size : state.failed + failed,
-      pageActivatedTotal: liveCounts.activeTotal,
-      pageInactiveTotal: liveCounts.remaining,
-      pageTotal: liveCounts.total,
-      remaining: liveCounts.remaining,
-      found: Math.max(state.found, liveCounts.total, discovered.size),
-      message: failed
-        ? `${succeeded} aktiviert, ${failed} in diesem Batch nicht bestätigt.`
-        : `${succeeded} Coupon${succeeded === 1 ? "" : "s"} in diesem Batch aktiviert.`
-    });
-
-    await sleep(BATCH_PAUSE_MS);
-    return clicked.length;
+    let index = 0;
+    let nextClick = 0;
+    try {
+      while (index < candidates.length || pending.size) {
+        checkPending();
+        if (cancelled()) break;
+        const canClick = index < candidates.length && pending.size < MAX_IN_FLIGHT;
+        if (canClick && Date.now() >= nextClick) {
+          const candidate = candidates[index++];
+          if (index > 1 && (index - 1) % MAX_IN_FLIGHT === 0 && document.contains(candidate.button)) {
+            candidate.button.scrollIntoView({ block: "center", behavior: "auto" });
+          }
+          clickCandidate(candidate);
+          nextClick = Date.now() + CLICK_INTERVAL_MS;
+          continue;
+        }
+        if (!pending.size && !canClick) break;
+        const deadline = Math.min(canClick ? nextClick : Infinity, ...Array.from(pending, item => item.nextCheck));
+        await waitForChange(Math.max(0, deadline - Date.now()));
+      }
+      return clicked;
+    } finally {
+      for (const candidate of pending) candidate.observer?.disconnect();
+    }
   }
 
-  return { activateBatch };
+  return { activateQueue };
 };

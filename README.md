@@ -14,10 +14,10 @@ Aktiviere offene PAYBACK-Coupons mit einem Klick in Firefox. Die Erweiterung nut
 
 *Firefox-Screenshots der Version 2.4.0 mit Beispieldaten im hellen und dunklen Design.*
 
-Vor dem Start zeigt der Balken, wie viele Coupons bereits aktiv sind. Nach dem Start bezieht er sich auf die **Bestätigungen im aktuellen Lauf**. Die Restzeit ist eine Schätzung.
+Vor dem Start zeigt der Balken, wie viele Coupons bereits aktiv sind. Nach dem Start bezieht er sich auf die **Bestätigungen im aktuellen Lauf**. Die Miniansicht zeigt den Stand als `127 / 186`. Ab vier Bestätigungen schätzen Popup und Seitenanzeige die Restzeit anhand der letzten bis zu zehn Bestätigungen.
 
 - **Erkennung.** Die Erweiterung prüft die Coupon-Karten und scrollt bei fehlenden eindeutigen Zählern bis zum stabilen Seitenende. Gleichartige Coupons zählt sie einzeln.
-- **Aktivierung.** Bis zu fünf Coupons werden gleichzeitig verarbeitet. Als Bestätigung zählt ein sichtbarer Aktiviert-Status am Button oder ein neuer Aktiviert-Hinweis auf derselben Karte.
+- **Aktivierung.** Bis zu fünf Coupons werden gleichzeitig verarbeitet. Sobald ein Platz frei wird, rückt der nächste Coupon nach. Der Zähler aktualisiert sich bei jeder Bestätigung. Als Bestätigung zählt ein sichtbarer Aktiviert-Status am Button oder ein neuer Aktiviert-Hinweis auf derselben Karte.
 - **Firefox-Symbol.** Während der ersten Suche erscheint „…“, danach die Zahl der noch offenen automatischen Aktivierungen. Ein grünes Häkchen zeigt den Abschluss der Automatik an. Manuelle Code-Eingaben zählen separat.
 - **Abschluss.** Die Prüfung hat ein Zeitlimit von vier Minuten. Bei Abbruch, Fehlern oder fehlenden Coupons lädt die Erweiterung die Seite nicht automatisch neu.
 

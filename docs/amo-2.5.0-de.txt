@@ -1,0 +1,8 @@
+Neu in Version 2.5.0
+
+• Der Zähler im Popup, auf der Couponseite und am Firefox-Symbol aktualisiert sich nach jeder bestätigten Aktivierung.
+• Auch in der Miniansicht siehst du den Fortschritt, etwa 127 / 186. Die geschätzte Restzeit passt sich dem Tempo der letzten Aktivierungen an.
+• Bis zu fünf Coupons werden gleichzeitig verarbeitet. Sobald ein Platz frei wird, startet die nächste Aktivierung. Das funktioniert auch beim Wiederholen.
+• Die Erweiterung erkennt Änderungen direkt an den Coupon-Karten und durchsucht große Listen seltener.
+
+Es sind keine neuen Berechtigungen nötig.

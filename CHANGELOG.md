@@ -2,6 +2,13 @@
 
 Die Einträge beschreiben die Änderungen zwischen den Paketen. Die Daten bei lokalen Versionen beziehen sich auf das Repository. Den Veröffentlichungsstand zeigt die [Versionsübersicht bei Mozilla](https://addons.mozilla.org/de/firefox/addon/payback-coupon-activation/versions/).
 
+## 2.5.0 – 21.12.2026 · Lokal
+
+- Die Erweiterung verarbeitet bis zu fünf Coupons gleichzeitig. Sobald ein Platz frei wird, startet die nächste Aktivierung. Das gilt auch beim Wiederholen.
+- Popup, Seitenanzeige und Firefox-Symbol zeigen jede bestätigte Aktivierung direkt an.
+- Die Miniansicht zeigt bestätigte Coupons und das Ziel als `127 / 186`. Die Restzeit richtet sich nach dem Tempo der letzten bis zu zehn Bestätigungen.
+- Die Erweiterung beobachtet Änderungen an den betroffenen Karten und prüft die gesamte Liste seltener. Vor jedem Klick prüft sie erneut, ob Button und Karte noch zusammengehören.
+
 ## 2.4.0 – 21.12.2026 · Lokal
 
 - Das neue blaue P kennzeichnet die Erweiterung in der Symbolleiste, im Popup und auf der Couponseite.

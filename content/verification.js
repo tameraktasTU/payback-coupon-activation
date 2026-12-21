@@ -1,5 +1,5 @@
 window.paybackModules ??= {};
-window.paybackModules.verification = ({ isVisible, isActivatedIndicator, couponContainerFor, checkRun, sleep, cancelled }) => {
+window.paybackModules.verification = ({ isVisible, isActivatedIndicator, couponContainerFor }) => {
   function cardHasBadge(container, button) {
     if (!container || !document.contains(container) || container === button) return false;
     return [...container.querySelectorAll('button, [role="button"], span, p, div, strong, em, small')]
@@ -7,19 +7,12 @@ window.paybackModules.verification = ({ isVisible, isActivatedIndicator, couponC
         couponContainerFor(el) === container);
   }
 
-  async function verifyActivation({ button, container, hadBadge }) {
-    const started = Date.now();
-    while (Date.now() - started < 4200) {
-      if (cancelled()) return false;
-      checkRun();
-      // A spinner, a disabled button or a removed card is inconclusive.
-      if (document.contains(button) && container.contains(button) && isVisible(button) &&
-          isActivatedIndicator(button)) return true;
-      if (!hadBadge && cardHasBadge(container, button)) return true;
-      await sleep(160);
-    }
-    return false;
+  function isConfirmed({ button, container, hadBadge }) {
+    // A spinner, a disabled button or a removed card is inconclusive.
+    if (document.contains(button) && container.contains(button) && isVisible(button) &&
+        isActivatedIndicator(button)) return true;
+    return !hadBadge && cardHasBadge(container, button);
   }
 
-  return { verifyActivation, cardHasBadge };
+  return { isConfirmed, cardHasBadge };
 };

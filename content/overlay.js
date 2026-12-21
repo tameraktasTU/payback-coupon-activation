@@ -29,6 +29,8 @@ window.paybackModules.overlay = (state, requestStop) => {
         font: 13px/1.4 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums;
         box-shadow: 0 6px 26px #0e234630; }
       section.mini { width: auto; }
+      .mini strong { display: none; }
+      b { white-space: nowrap; }
       header, footer { display: flex; align-items: center; gap: 8px; }
       header img { width: 24px; height: 24px; flex: none; }
       strong { font-size: 14px; }
@@ -61,7 +63,7 @@ window.paybackModules.overlay = (state, requestStop) => {
     logo.alt = "";
     const title = create("strong");
     title.setAttribute("role", "status");
-    const percent = create("b");
+    const counter = create("b");
     const toggle = create("button");
     const body = create("div");
     const track = create("div");
@@ -77,8 +79,14 @@ window.paybackModules.overlay = (state, requestStop) => {
       stop.textContent = "Stoppe …";
       requestStop();
     });
+    function updateCounter() {
+      counter.textContent = body.hidden
+        ? state.activationTarget ? `${state.activated} / ${state.activationTarget}` : "Suche …"
+        : `${state.progress} %`;
+    }
     function collapse(mini) {
       body.hidden = mini;
+      updateCounter();
       panel.className = mini ? "mini" : "";
       toggle.textContent = mini ? "+" : "−";
       toggle.setAttribute("aria-label", mini ? "Fortschritt anzeigen" : "Fortschritt minimieren");
@@ -86,13 +94,13 @@ window.paybackModules.overlay = (state, requestStop) => {
     }
     collapse(false);
     toggle.addEventListener("click", () => collapse(!body.hidden));
-    header.append(logo, title, percent, toggle);
+    header.append(logo, title, counter, toggle);
     footer.append(message, stop);
     body.append(track, footer);
     panel.append(header, body);
     root.append(style, panel);
     document.documentElement.append(host);
-    return { title, percent, fill, message, stop, collapse, body };
+    return { title, updateCounter, fill, message, stop, collapse };
   }
 
   function renderOverlay() {
@@ -110,12 +118,10 @@ window.paybackModules.overlay = (state, requestStop) => {
       : state.phase === "cancelled" ? "Gestoppt"
       : state.codeEntryRequired ? "Code-Eingabe offen" : "Fertig";
     if (view.title.textContent !== title) view.title.textContent = title;
-    view.percent.textContent = `${state.progress} %`;
+    view.updateCounter();
     view.fill.style.width = `${state.progress}%`;
     view.stop.hidden = !busy;
-    const processed = state.activated + state.failed;
-    const elapsed = Date.now() - state.startedAt;
-    const eta = processed && elapsed >= 1500 ? Math.ceil(elapsed / 1000 * (state.activationTarget - processed) / processed) : 0;
+    const eta = state.etaSeconds;
     const counts = state.activationTarget ? `${state.activated} von ${state.activationTarget} bestätigt` : "Suche läuft …";
     view.message.textContent = busy ? counts + (eta > 0 ? ` · ca. ${eta} Sek.` : "") : state.message;
   }

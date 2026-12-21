@@ -16,6 +16,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
   const clicks = [];
   const reloads = [];
   const reloadTimers = new Map();
+  const observers = new Map();
   let timerId = 0;
 
   class Element {
@@ -109,7 +110,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
   }
   const storage = {};
   const fixture = {
-    storage, scans: 0,
+    storage, scans: 0, progress: [], elapsed: () => now, observers,
     overlay: () => root.children.find(node => node.id === "payback-coupon-activator-overlay")?.shadow,
     card, clicks, scrolls, reloads, reloadTimers,
     advance(ms) { now += ms; },
@@ -122,11 +123,22 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
     }
   };
   vm.runInNewContext(source, {
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback; }
+      observe(card, options) { observers.set(this, { card, options }); }
+      disconnect() { observers.delete(this); }
+    },
     window, document, location: { pathname },
     Element, HTMLElement: Element, HTMLInputElement: Input, HTMLAnchorElement: Anchor,
     getComputedStyle: () => ({ display: "block", visibility: "visible", opacity: "1" }),
     Date: class extends Date { static now() { return now; } },
     setTimeout(callback, ms) {
+      if (observers.size === 5 && fixture.onWait) {
+        const change = fixture.onWait;
+        fixture.onWait = null;
+        queueMicrotask(change);
+        return ++timerId;
+      }
       if (ms === 6500) return; // Overlay cleanup has no bearing on the run.
       if (ms === 1500) {
         const id = ++timerId;
@@ -140,6 +152,7 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
     browser: { extension: { inIncognitoContext: privateMode }, storage: { local: { set: async patch => Object.assign(storage, patch) } }, runtime: {
       getURL: path => `moz-extension://fixture/${path}`,
       sendMessage: (message) => {
+        if (message.type === "PAYBACK_PROGRESS") fixture.progress.push(message.state);
         if (message.type !== "PAYBACK_FORCE_RELOAD") return Promise.resolve();
         reloads.push(message);
         return reloadError ? Promise.reject(new Error(reloadError)) : Promise.resolve({ reloaded: true });
@@ -151,6 +164,75 @@ function page({ inactive, active = 0, counter = "explicit", pathname = "/coupons
   return fixture;
 }
 
+test("confirmed counts reach the overlay and popup before the next click even with a pending card", async () => {
+  const p = page({ inactive: 3, active: 8 });
+  p.card("Aktivieren", { succeeds: false });
+  p.card("Aktivieren");
+  const last = p.card("Aktivieren");
+  let snapshot, label;
+  last.onClick = () => {
+    snapshot = p.progress.at(-1);
+    label = p.overlay().querySelector("span").textContent;
+    last.textContent = "Aktiviert";
+  };
+  const result = await p.send("PAYBACK_START");
+  assert.equal(snapshot.activated, 1);
+  assert.equal(snapshot.pageActivatedTotal, 9);
+  assert.equal(snapshot.remaining, 2);
+  assert.equal(snapshot.failed, 0);
+  assert.match(label, /1 von 3/);
+  assert.equal(result.activated, 2);
+  assert.equal(result.failed, 1);
+});
+
+test("the sixth click does not wait for a single slow coupon", async () => {
+  const p = page({ inactive: 6 });
+  const slow = p.card("Aktivieren", { succeeds: false });
+  for (let i = 0; i < 4; i++) p.card("Aktivieren");
+  const last = p.card("Aktivieren");
+  last.onClick = () => {
+    slow.textContent = last.textContent = "Aktiviert";
+  };
+  const result = await p.send("PAYBACK_START");
+  assert.equal(result.activated, 6);
+  assert.ok(p.elapsed() < 2000);
+  assert.equal(p.observers.size, 0);
+});
+
+test("five pending cards block the sixth until a card mutation frees a slot", async () => {
+  const p = page({ inactive: 6 });
+  const cards = Array.from({ length: 5 }, () => p.card("Aktivieren", { succeeds: false }));
+  const last = p.card("Aktivieren");
+  let atSixthClick;
+  last.onClick = () => {
+    atSixthClick = p.progress.at(-1);
+    last.textContent = "Aktiviert";
+  };
+  p.onWait = () => {
+    assert.equal(p.clicks.length, 5);
+    assert.equal(p.observers.size, 5);
+    const [observer, { card, options }] = p.observers.entries().next().value;
+    assert.equal(card, cards[0].parentElement);
+    assert.ok(options.subtree && options.childList && options.characterData && options.attributes);
+    cards[0].textContent = "Aktiviert";
+    observer.callback();
+  };
+  const result = await p.send("PAYBACK_START");
+  assert.equal(atSixthClick.activated, 1);
+  assert.equal(atSixthClick.failed, 0);
+  assert.equal(result.failed, 4);
+  assert.equal(p.observers.size, 0);
+});
+
+test("ten immediate confirmations report every count without extra pauses", async () => {
+  const p = page({ inactive: 10 });
+  for (let i = 0; i < 10; i++) p.card("Aktivieren");
+  const result = await p.send("PAYBACK_START");
+  assert.equal(result.phase, "success");
+  assert.deepEqual([...new Set(p.progress.map(s => s.activated))], Array.from({ length: 11 }, (_, i) => i));
+  assert.ok(p.elapsed() <= 1500);
+});
+
 test("stale Nicht aktiviert (187): clicks code entry once and finishes all 186 activations", async () => {
   const fixture = page({ inactive: 187, active: 274 });
   const manual = fixture.card("Zur Code-Eingabe");
@@ -158,6 +240,7 @@ test("stale Nicht aktiviert (187): clicks code entry once and finishes all 186 a
   const result = await fixture.send("PAYBACK_START");
   assert.equal(result.phase, "success");
   assert.equal(result.activated, 186);
+  assert.ok(fixture.scans < 250, "avoid rescanning the entire list after every five clicks");
   assert.equal(result.pageActivatedTotal, 460);
   assert.equal(result.activationTarget, 186);
   assert.equal(result.remaining, 0);
@@ -603,6 +686,51 @@ test("participation stays opt-in for a filtered run even with a conflicting aria
 test("filtered run does not report unknown missing cards as complete", async () => {
   const p = page({ inactive: 2 });
   assert.equal((await p.send("PAYBACK_START", { participation: false })).phase, "error");
+});
+
+test("mini counter stays live and toggles back to the current percentage", async () => {
+  const p = page({ inactive: 4 });
+  const readings = [];
+  for (let i = 0; i < 4; i++) {
+    const card = p.card("Aktivieren");
+    card.onClick = () => {
+      const toggle = p.overlay().querySelector("button");
+      const count = p.overlay().querySelector("b");
+      readings.push(count.textContent);
+      if (i === 2) {
+        toggle.clickHandler();
+        readings.push(count.textContent);
+        toggle.clickHandler();
+        readings.push(count.textContent);
+      }
+      card.textContent = "Aktiviert";
+    };
+  }
+  const run = p.send("PAYBACK_START");
+  p.overlay().querySelector("button").clickHandler();
+  await run;
+  assert.deepEqual(readings, ["0 / 4", "1 / 4", "2 / 4", "50 %", "2 / 4", "3 / 4"]);
+  assert.equal(p.overlay().querySelector("b").textContent, "100 %");
+});
+
+test("ETA ignores startup and drops older slow confirmations as the pace increases", async () => {
+  const p = page({ inactive: 24 });
+  let label;
+  for (let i = 0; i < 24; i++) {
+    const card = p.card("Aktivieren");
+    card.onClick = () => {
+      if (i < 4) p.advance(930);
+      if (i === 14) label = p.overlay().querySelector("span").textContent;
+      card.textContent = "Aktiviert";
+    };
+  }
+  const result = await p.send("PAYBACK_START");
+  const eta = n => p.progress.find(s => s.activated === n).etaSeconds;
+  assert.equal(eta(3), 0);
+  assert.equal(eta(4), 20);
+  assert.equal(eta(14), 1);
+  assert.match(label, /ca\. 1 Sek\./);
+  assert.equal(result.etaSeconds, 0);
 });
 
 test("overlay collapse, expand and stop use the current run", async () => {

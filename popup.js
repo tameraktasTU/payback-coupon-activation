@@ -62,9 +62,6 @@ function isPaybackUrl(url = "") {
 function setCount(id, value) {
   const node = $(id);
   if (node.textContent === String(value)) return;
-  if (node.textContent && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-    node.animate([{ opacity: .5, transform: "translateY(2px)" }, { opacity: 1, transform: "none" }], 180);
-  }
   node.textContent = String(value);
 }
 
@@ -88,9 +85,7 @@ function render(state = {}) {
   const numerator = run ? added : active;
   const total = run ? target : active + open;
   const percentage = total ? Math.min(100, Math.round(100 * numerator / total)) : 0;
-  const processed = added + failed;
-  const elapsed = Date.now() - state.startedAt;
-  const eta = processed && elapsed >= 1500 ? Math.ceil(elapsed / 1000 * (target - processed) / processed) : 0;
+  const eta = state.etaSeconds;
 
   let title = phaseTitle;
   let message = busy || phase === "idle" ? "" : state.message || "";
